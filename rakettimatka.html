@@ -2,7 +2,12 @@
 <html lang="fi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rakettimatka">
+<meta name="theme-color" content="#1b2142">
 <title>Rakettimatka</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,71 +25,100 @@
     background: var(--navy); color: var(--cream);
     font-family: 'Fredoka', system-ui, sans-serif;
     -webkit-user-select: none; user-select: none;
-    touch-action: manipulation;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation; overscroll-behavior: none;
   }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  body { position: fixed; inset: 0; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font-family: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
   #top {
-    position: fixed; top: max(12px, env(safe-area-inset-top)); left: 16px; right: 16px;
+    position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
     pointer-events: none;
   }
-  #dots { display: flex; gap: 6px; flex-wrap: wrap; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(243,220,155,.22); transition: background .3s; }
+  #left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  #dots { display: flex; gap: 7px; flex-wrap: wrap; }
+  .dot { width: clamp(9px, 1.1vmin, 13px); height: clamp(9px, 1.1vmin, 13px); border-radius: 50%; background: rgba(243,220,155,.22); transition: background .3s; }
   .dot.done { background: rgba(243,220,155,.65); }
   .dot.on { background: var(--orange); box-shadow: 0 0 0 3px rgba(224,116,77,.3); }
-  #tools { display: flex; gap: 8px; }
-  .iconbtn {
-    pointer-events: auto; width: 44px; height: 44px; border-radius: 50%;
-    border: 2px solid rgba(243,220,155,.35); background: rgba(19,24,52,.6);
-    color: var(--gold); font-size: 19px; cursor: pointer;
-    display: grid; place-items: center; font-family: inherit;
+  #count {
+    color: var(--gold); font-weight: 600; font-size: clamp(14px, 1.3vmin + 8px, 22px);
+    background: rgba(19,24,52,.6); padding: 3px 12px; border-radius: 999px;
+    border: 2px solid rgba(243,220,155,.28); transition: transform .3s;
   }
+  #count.bump { transform: scale(1.25); }
+  #tools { display: flex; gap: 10px; }
+  .iconbtn {
+    pointer-events: auto; width: clamp(46px, 5.6vmin, 62px); height: clamp(46px, 5.6vmin, 62px); border-radius: 50%;
+    border: 2px solid rgba(243,220,155,.35); background: rgba(19,24,52,.6);
+    color: var(--gold); font-size: clamp(18px, 2.2vmin, 26px); cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .hold { position: relative; }
+  .hold::after {
+    content: ''; position: absolute; inset: -6px; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(var(--gold) calc(var(--p, 0) * 360deg), transparent 0);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  }
+  #toast {
+    position: fixed; top: calc(max(14px, env(safe-area-inset-top)) + clamp(56px, 7vmin, 74px));
+    right: max(16px, env(safe-area-inset-right));
+    background: rgba(19,24,52,.92); color: var(--cream); border: 2px solid rgba(243,220,155,.35);
+    padding: 8px 14px; border-radius: 14px; font-size: clamp(14px, 1.2vmin + 8px, 19px);
+    opacity: 0; transform: translateY(-6px); transition: opacity .25s, transform .25s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: none; }
 
   #card {
-    position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom));
+    position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom));
     transform: translateX(-50%);
-    width: min(780px, calc(100% - 32px));
+    width: min(1000px, calc(100% - 32px));
     background: rgba(19,24,52,.86);
     border: 2px solid rgba(243,220,155,.28);
-    border-radius: 24px; padding: 16px 20px 16px;
+    border-radius: clamp(20px, 3vmin, 30px);
+    padding: clamp(14px, 2vmin, 24px) clamp(18px, 2.8vmin, 32px);
     backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
     box-shadow: 0 10px 30px rgba(0,0,0,.35);
   }
-  #title { font-weight: 600; color: var(--gold); font-size: clamp(21px, 2.2vmin + 11px, 32px); line-height: 1.15; }
-  #text { margin-top: 6px; font-size: clamp(15px, 1.3vmin + 9px, 21px); line-height: 1.4; }
-  #fact { margin-top: 8px; font-size: clamp(13px, 1vmin + 8px, 17px); color: #c8cdf0; line-height: 1.35; }
-  #fact b, #info b { color: var(--gold); font-weight: 500; }
+  #title { font-weight: 600; color: var(--gold); font-size: clamp(22px, 2.4vmin + 12px, 40px); line-height: 1.12; }
+  #text { margin-top: .3em; font-size: clamp(18px, 2.1vmin + 9px, 32px); line-height: 1.35; }
   #info {
-    display: none; margin-top: 10px; padding: 8px 12px; border-radius: 12px;
-    background: rgba(224,116,77,.16); border-left: 4px solid var(--orange);
-    font-size: clamp(14px, 1.2vmin + 9px, 19px); line-height: 1.38;
+    display: none; margin-top: 12px; padding: .5em .8em; border-radius: 14px;
+    background: rgba(243,220,155,.12); border-left: 5px solid var(--gold);
+    font-size: clamp(15px, 1.5vmin + 9px, 24px); line-height: 1.35;
   }
-  #info.show { display: block; }
-  #row { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  #info.show { display: block; animation: pop .35s ease-out; }
+  #info b { color: var(--gold); font-weight: 500; }
+  @keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+  #row { display: flex; gap: clamp(10px, 1.6vmin, 18px); align-items: center; margin-top: clamp(12px, 1.8vmin, 20px); }
   #back {
-    width: 54px; height: 54px; flex: none; border-radius: 50%;
+    width: clamp(54px, 7.2vmin, 84px); height: clamp(54px, 7.2vmin, 84px); flex: none; border-radius: 50%;
     border: 2px solid rgba(243,220,155,.4); background: transparent;
-    color: var(--gold); font-size: 22px; cursor: pointer; font-family: inherit;
+    color: var(--gold); font-size: clamp(20px, 2.6vmin, 32px); cursor: pointer;
   }
-  #back:disabled { opacity: .3; cursor: default; }
+  #back:disabled { opacity: .25; cursor: default; }
   #next {
-    flex: 1; min-height: 54px; border: none; border-radius: 999px;
+    flex: 1; min-height: clamp(56px, 7.6vmin, 88px); border: none; border-radius: 999px;
     background: var(--orange); color: #fff8ee; cursor: pointer;
-    font: 600 clamp(18px, 1.4vmin + 12px, 24px) 'Fredoka', system-ui, sans-serif;
-    box-shadow: 0 4px 0 #b4552f; transition: background .25s, box-shadow .25s;
+    font-weight: 600; font-size: clamp(20px, 1.9vmin + 12px, 34px);
+    box-shadow: 0 5px 0 #b4552f; transition: background .3s, box-shadow .3s, color .3s;
   }
-  #next:active { transform: translateY(2px); box-shadow: 0 2px 0 #b4552f; }
-  #next.busy { background: #555d8f; box-shadow: 0 4px 0 #3b416f; font-size: clamp(15px, 1vmin + 11px, 19px); }
+  #next:active { transform: translateY(3px); box-shadow: 0 2px 0 #b4552f; }
+  #next.busy { background: #4b5385; box-shadow: 0 5px 0 #353b68; color: rgba(255,248,238,.6); cursor: default; }
+  #next.busy:active { transform: none; }
+  #next.busy span { animation: breathe 1.2s ease-in-out infinite; display: inline-block; }
+  @keyframes breathe { 50% { opacity: .35; } }
 
   @media (max-height: 520px) {
     #card { padding: 10px 14px; }
-    #fact { display: none; }
-    #text { font-size: 15px; margin-top: 3px; }
+    #text { font-size: 16px; margin-top: 2px; }
     #title { font-size: 20px; }
     #row { margin-top: 8px; }
-    #next, #back { min-height: 44px; height: 44px; }
-    #back { width: 44px; }
+    #next { min-height: 46px; }
+    #back { width: 46px; height: 46px; }
   }
 </style>
 </head>
@@ -92,20 +126,23 @@
 <canvas id="c"></canvas>
 
 <div id="top">
-  <div id="dots"></div>
+  <div id="left">
+    <div id="dots"></div>
+    <div id="count">⭐ 0</div>
+  </div>
   <div id="tools">
-    <button class="iconbtn" id="mute" title="Äänet (M)" aria-label="Äänet päälle tai pois">🔊</button>
-    <button class="iconbtn" id="fs" title="Koko ruutu (F)" aria-label="Koko ruutu">⛶</button>
+    <button class="iconbtn hold" id="mute" aria-label="Äänet päälle tai pois (pidä pohjassa)">🔊</button>
+    <button class="iconbtn hold" id="fs" aria-label="Koko ruutu (pidä pohjassa)">⛶</button>
   </div>
 </div>
+<div id="toast"></div>
 
 <div id="card">
   <div id="title"></div>
   <div id="text"></div>
   <div id="info"></div>
-  <div id="fact"></div>
   <div id="row">
-    <button id="back" aria-label="Edellinen vaihe">◀</button>
+    <button id="back" class="hold" aria-label="Edellinen vaihe (pidä pohjassa)">◀</button>
     <button id="next"></button>
   </div>
 </div>
@@ -119,6 +156,7 @@ const L = (a, b, k) => a + (b - a) * k;
 const sg = (t, a, b) => clamp((t - a) / (b - a));
 const ease = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
 const easeOut = k => 1 - Math.pow(1 - k, 2);
+const backOut = k => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
 function rng(seed) {
   return function () {
     seed |= 0; seed = seed + 0x6D2B79F5 | 0;
@@ -130,6 +168,7 @@ function rng(seed) {
 function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 function mix(a, b, k) { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(L(v, B[i], k))).join(',')})`; }
 
+const OUT = '#161b3d';
 const COL = {
   navy: '#1b2142', gold: '#f3dc9b', orange: '#e0744d', orangeD: '#c45e3b', salmon: '#ea8a62',
   cream: '#f4ecdf', creamD: '#e2d5c1', blue: '#8ea7e2', glass: '#b3cbf2', ink: '#2b3263',
@@ -143,8 +182,8 @@ const card = document.getElementById('card');
 let W = 0, H = 0, DPR = 1, viewH = 0, U = 1;
 const gY = () => viewH * 0.9;                                   // maanpinnan korkeus ruudulla
 const baseS = () => Math.min(viewH * 0.6, W * 1.25) / 112;      // raketin perusmittakaava
-const labelPx = () => clamp(U * 2.6, 12, 18);
-const portrait = () => W < viewH * .9;
+const labelPx = () => clamp(U * 2.7, 13, 24);
+const portrait = () => W < viewH * 1.05;
 
 function measure() {
   const r = card.getBoundingClientRect();
@@ -155,7 +194,7 @@ function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-  measure();
+  measure(); genStars();
 }
 addEventListener('resize', resize);
 new ResizeObserver(measure).observe(card);
@@ -178,24 +217,33 @@ const PAT = {
   }),
 };
 
-/* ───────────── tähdet ja pilvet ───────────── */
-const STARS = [];
-(() => {
+/* ───────────── tähdet (tasainen ruudukko + satunnainen siirtymä) ───────────── */
+let STARS = [];
+function genStars() {
+  STARS = [];
   const r = rng(42);
-  for (let i = 0; i < 60; i++) STARS.push({
-    u: r(), v: r(), big: true, sz: .7 + r() * .9, rot: r() * 1.3, par: .55 + r() * .45, tw: r() * 6.28,
-    col: r() < .12 ? '#ec9a6c' : (r() < .55 ? '#f3dc9b' : '#f5e6bd'),
+  const grid = (N, prob, make) => {
+    const cols = Math.max(3, Math.round(Math.sqrt(N * W / Math.max(1, H)))), rows = Math.max(3, Math.round(N / cols));
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      if (r() > prob) continue;
+      STARS.push(make((i + .15 + .7 * r()) / cols, (j + .15 + .7 * r()) / rows));
+    }
+  };
+  grid(34, .8, (u, v) => {
+    const q = r(), sz = q < .62 ? .5 + .2 * r() : q < .9 ? .85 + .25 * r() : 1.35 + .35 * r();
+    return { u, v, big: true, sz, rot: r() * 1.3, par: .8, tw: r() * 6.28, col: r() < .12 ? '#ec9a6c' : (r() < .55 ? '#f3dc9b' : '#f5e6bd') };
   });
-  for (let i = 0; i < 170; i++) STARS.push({
-    u: r(), v: r(), big: false, sz: .15 + r() * .25, par: .2 + r() * .35, tw: r() * 6.28,
-    col: r() < .6 ? '#efe2bb' : '#c9cdf0',
-  });
-})();
-const EARTH_CLOUDS = [], VENUS_CLOUDS = [];
+  grid(100, .6, (u, v) => ({ u, v, big: false, sz: .14 + r() * .18, par: .4, tw: r() * 6.28, col: r() < .6 ? '#efe2bb' : '#c9cdf0' }));
+}
+
+const EARTH_CLOUDS = [], VENUS_CLOUDS = [], WALL = [];
 (() => {
   const r = rng(7);
   for (let i = 0; i < 16; i++) EARTH_CLOUDS.push({ wy: .9 + r() * 6.8, u: r(), w: 26 + r() * 30, front: i % 3 === 0 });
-  for (let i = 0; i < 18; i++) VENUS_CLOUDS.push({ wy: .45 + r() * 3.6, u: r(), w: 30 + r() * 36, front: i % 3 === 0 });
+  for (let i = 0; i < 24; i++) VENUS_CLOUDS.push({ wy: .45 + r() * 4.3, u: r(), w: 30 + r() * 40, front: i % 3 === 0 });
+  const q = rng(77);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 10; j++)
+    WALL.push({ u: (i + .5 + (q() - .5) * .3) / 4, v: (j + .5 + (q() - .5) * .3) / 10, k: q(), b: q() * 6.28 });
 })();
 
 /* ───────────── piirtoapurit ───────────── */
@@ -204,10 +252,15 @@ function rr(x, y, w, h, r) {
   ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
-function poly(pts, col) {
-  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+function polyPath(pts) {
+  ctx.moveTo(pts[0], pts[1]);
   for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  ctx.closePath(); ctx.fill();
+  ctx.closePath();
+}
+function poly(pts, col) { ctx.fillStyle = col; ctx.beginPath(); polyPath(pts); ctx.fill(); }
+function shp(fill, lw, build) {
+  ctx.beginPath(); build(); ctx.fillStyle = fill; ctx.fill();
+  ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.stroke();
 }
 function circle(x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
 function starPath(x, y, r, rot) {
@@ -218,21 +271,44 @@ function starPath(x, y, r, rot) {
   }
   ctx.closePath();
 }
-function drawStar(x, y, r, rot, col, a) {
+function drawStar(x, y, r, rot, col, a, outline = false) {
   ctx.globalAlpha = a; ctx.fillStyle = col; ctx.strokeStyle = col;
   ctx.lineJoin = 'round'; ctx.lineWidth = r * .32;
-  starPath(x, y, r, rot); ctx.fill(); ctx.stroke();
+  starPath(x, y, r, rot); ctx.stroke(); ctx.fill();
+  if (outline) { ctx.strokeStyle = OUT; ctx.lineWidth = Math.max(1.5, r * .13); starPath(x, y, r * 1.12, rot); ctx.stroke(); }
   ctx.globalAlpha = 1;
 }
-function pill(text, x, y, { align = 'left', bg = 'rgba(19,24,52,.88)', fg = COL.cream, px = 14, border = null } = {}) {
+function sparkle4(x, y, s, col, a) {
+  if (s <= .3 || a <= .01) return;
+  ctx.globalAlpha = a; ctx.fillStyle = col; ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const ang = i * Math.PI / 4, rr2 = i % 2 ? s * .2 : s;
+    ctx.lineTo(x + Math.cos(ang) * rr2, y + Math.sin(ang) * rr2);
+  }
+  ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+}
+function pill(text, x, y, { align = 'left', bg = 'rgba(19,24,52,.9)', fg = COL.cream, px = 14, border = null } = {}) {
   ctx.font = `600 ${px}px Fredoka, system-ui, sans-serif`;
-  const tw = ctx.measureText(text).width, w = tw + px * 1.3, h = px * 1.85;
+  const tw = ctx.measureText(text).width, w = tw + px * 1.3, h = px * 1.9;
   const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
   rr(x0, y - h / 2, w, h, h / 2); ctx.fillStyle = bg; ctx.fill();
   if (border) { ctx.strokeStyle = border; ctx.lineWidth = 2; ctx.stroke(); }
   ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x0 + w / 2, y + px * .06);
   return { x: x0, y: y - h / 2, w, h };
+}
+function bubble(text, x, y) {
+  const px = labelPx() * 1.2;
+  ctx.font = `600 ${px}px Fredoka, system-ui, sans-serif`;
+  const w = ctx.measureText(text).width + px * 1.4, h = px * 1.9;
+  const bx = Math.min(W - w - 8, x + px * .8), by = y - h - px * 1.2;
+  ctx.fillStyle = '#fff8ee'; ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(bx + px * .5, by + h - 1); ctx.lineTo(x + 2, y - 2); ctx.lineTo(bx + px * 1.6, by + h - 1); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  rr(bx, by, w, h, h * .45); ctx.fill(); ctx.stroke();
+  ctx.fillRect(bx + px * .5, by + h - 4, px * 1.1, 5);
+  ctx.fillStyle = OUT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, bx + w / 2, by + h / 2 + px * .05);
 }
 function cloudShape(x, y, w) {
   ctx.beginPath();
@@ -250,6 +326,36 @@ function drawCloud(x, y, w, col, shade, a) {
   ctx.globalAlpha = 1;
 }
 
+/* ───────────── sarjakuvasanat ───────────── */
+let words = [];
+function word(text, x, y) {
+  const size = clamp(U * 6.5, 24, 64), half = size * .36 * text.length + size * .5;
+  words.push({ text, size, age: 0, life: 1.5, rot: (Math.random() - .5) * .3,
+    x: clamp(x, half + 8, W - half - 8), y: clamp(y, size * 1.3, viewH - size * .8) });
+}
+function drawWords(dt) {
+  for (const w of words) w.age += dt;
+  words = words.filter(w => w.age < w.life);
+  for (const w of words) {
+    const k = w.age / w.life, pop = k < .18 ? backOut(k / .18) : 1, size = w.size;
+    ctx.save(); ctx.translate(w.x, w.y - w.age * size * .35); ctx.rotate(w.rot); ctx.scale(pop, pop);
+    ctx.globalAlpha = 1 - sg(k, .7, 1);
+    ctx.font = `600 ${size}px Fredoka, system-ui, sans-serif`;
+    const tw = ctx.measureText(w.text).width, n = 14;
+    ctx.beginPath();
+    for (let i = 0; i < 2 * n; i++) {
+      const a = i / (2 * n) * Math.PI * 2, f = i % 2 ? .8 : 1.06;
+      ctx.lineTo(Math.cos(a) * (tw * .62 + size * .4) * f, Math.sin(a) * size * .95 * f);
+    }
+    ctx.closePath(); ctx.fillStyle = COL.orange; ctx.fill();
+    ctx.lineWidth = size * .07; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = size * .17; ctx.strokeText(w.text, 0, size * .04);
+    ctx.fillStyle = '#fbe7a6'; ctx.fillText(w.text, 0, size * .04);
+    ctx.restore();
+  }
+}
+
 /* ───────────── raketti ───────────── */
 let now = 0;
 function drawFlame(y, k, w) {
@@ -264,12 +370,28 @@ function drawFlame(y, k, w) {
     ctx.closePath(); ctx.fill();
   }
 }
+function drawHeat(k) {
+  if (k <= .01) return;
+  const g = ctx.createRadialGradient(0, -40, 2, 0, -40, 34);
+  g.addColorStop(0, `rgba(255,236,170,${.95 * k})`); g.addColorStop(.45, `rgba(246,150,80,${.7 * k})`); g.addColorStop(1, 'rgba(240,110,60,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -40, 34, 0, 7); ctx.fill();
+  for (const sd of [-1, 1]) for (let j = 0; j < 3; j++) {
+    const ph = now * 9 + j * 2 + sd, wob = Math.sin(ph) * 2, x0 = sd * (7 + j * 3);
+    const len = (30 + j * 16) * k * (.85 + .15 * Math.sin(ph * 1.3));
+    ctx.fillStyle = j === 0 ? `rgba(251,224,160,${.85 * k})` : `rgba(240,130,70,${.6 * k})`;
+    ctx.beginPath(); ctx.moveTo(x0 - 2 * sd, -38);
+    ctx.quadraticCurveTo(x0 + sd * 6 + wob, -38 - len * .5, x0 + sd * 3 + wob, -38 - len);
+    ctx.quadraticCurveTo(x0 + sd, -38 - len * .5, x0 + sd * 2.5, -38);
+    ctx.closePath(); ctx.fill();
+  }
+}
 function drawBooster(o) {
-  poly([-11, -24, -21, -9, -21, -1, -11, -8], COL.orange);
-  poly([11, -24, 21, -9, 21, -1, 11, -8], COL.orange);
-  poly([-21, -9, -19, -9.5, -19, -1.3, -21, -1], COL.orangeD);
-  poly([-6, -7.5, 6, -7.5, 8, 0, -8, 0], COL.metal);
+  shp(COL.orange, 1.1, () => polyPath([-11, -24, -21, -9, -21, -1, -11, -8]));
+  shp(COL.orange, 1.1, () => polyPath([11, -24, 21, -9, 21, -1, 11, -8]));
+  poly([-11, -24, -21, -9, -21, -6, -11, -18], 'rgba(255,220,180,.35)');
+  ctx.beginPath(); polyPath([-6, -7.5, 6, -7.5, 8, 0, -8, 0]); ctx.fillStyle = COL.metal; ctx.fill();
   poly([2, -7.5, 6, -7.5, 8, 0, 4, 0], '#3a4170');
+  ctx.beginPath(); polyPath([-6, -7.5, 6, -7.5, 8, 0, -8, 0]); ctx.lineWidth = 1.1; ctx.strokeStyle = OUT; ctx.stroke();
   ctx.fillStyle = COL.cream; ctx.fillRect(-11, -46, 22, 39);
   ctx.fillStyle = COL.creamD; ctx.fillRect(5, -46, 6, 39);
   ctx.fillStyle = COL.orange; ctx.fillRect(-11, -11, 22, 3);
@@ -280,23 +402,22 @@ function drawBooster(o) {
     ctx.fillStyle = '#232a52'; rr(-8, -38, 16, 12, 3); ctx.fill(); rr(-8, -24, 16, 12, 3); ctx.fill();
     ctx.save(); rr(-8, -38, 16, 12, 3); ctx.clip();
     ctx.fillStyle = '#8fb0ea'; ctx.fillRect(-8, -26 - 12 * o.ox, 16, 12 * o.ox);
-    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-8, -26 - 12 * o.ox, 16, .8);
     ctx.restore();
     ctx.save(); rr(-8, -24, 16, 12, 3); ctx.clip();
     ctx.fillStyle = '#f2a25e'; ctx.fillRect(-8, -12 - 12 * o.fuel, 16, 12 * o.fuel);
-    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-8, -12 - 12 * o.fuel, 16, .8);
     ctx.restore();
     ctx.strokeStyle = COL.cream; ctx.lineWidth = .8;
     rr(-8, -38, 16, 12, 3); ctx.stroke(); rr(-8, -24, 16, 12, 3); ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  ctx.lineWidth = 1.1; ctx.strokeStyle = OUT; ctx.strokeRect(-11, -48, 22, 41);
 }
 function drawChute(o) {
   const k = o.chute, gone = o.chuteGone;
   if (k <= 0.01 || gone >= .99) return;
   ctx.save(); ctx.globalAlpha = 1 - gone; ctx.translate(gone * 22, -gone * 70);
   const cy = -116 - 26 * k, w = 5 + 30 * k, h = w * .62;
-  ctx.strokeStyle = 'rgba(244,236,223,.85)'; ctx.lineWidth = .7;
+  ctx.strokeStyle = 'rgba(244,236,223,.9)'; ctx.lineWidth = .8;
   for (const [ax, bx] of [[-5, -w], [-3, -w * .45], [3, w * .45], [5, w]]) {
     ctx.beginPath(); ctx.moveTo(ax, -103 + gone * 70); ctx.lineTo(bx, cy); ctx.stroke();
   }
@@ -306,40 +427,69 @@ function drawChute(o) {
     ctx.fillStyle = i % 2 ? COL.cream : COL.orange;
     ctx.fillRect(-w + i * w / 3, cy - h - 1, w / 3 + .5, h + 2);
   }
+  ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.ellipse(-w * .35, cy - h * .6, w * .25, h * .15, -.4, 0, 7); ctx.fill();
   ctx.restore();
-  ctx.fillStyle = COL.orangeD; ctx.fillRect(-w, cy - .6, 2 * w, 1.2);
+  ctx.beginPath(); ctx.ellipse(0, cy, w, h, 0, Math.PI, Math.PI * 2); ctx.closePath();
+  ctx.lineWidth = 1.2; ctx.strokeStyle = OUT; ctx.stroke();
   ctx.restore();
+}
+function drawAstronaut(jump) {
+  ctx.save(); ctx.beginPath(); ctx.arc(0, -70, 4.8, 0, 7); ctx.clip();
+  ctx.fillStyle = COL.glass; ctx.fillRect(-5, -75, 10, 10);
+  const ay = -69.4 - jump * 2.2;
+  ctx.fillStyle = '#f4ecdf'; ctx.beginPath(); ctx.ellipse(0, ay + 4.3, 3.6, 2.4, 0, 0, 7); ctx.fill();
+  circle(0, ay, 2.7, '#f3cba8');
+  ctx.fillStyle = '#8a5a3c'; ctx.beginPath(); ctx.arc(0, ay - .9, 2.8, Math.PI * 1.08, Math.PI * 1.92); ctx.fill();
+  const blink = (now % 3.7) < .13 ? .15 : 1;
+  ctx.fillStyle = OUT;
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sd * 1, ay - .05, .36, .5 * blink, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = 'rgba(232,120,100,.55)'; ctx.beginPath(); ctx.arc(-1.65, ay + .8, .5, 0, 7); ctx.arc(1.65, ay + .8, .5, 0, 7); ctx.fill();
+  ctx.strokeStyle = OUT; ctx.lineWidth = .4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, ay + .55, jump > .05 ? 1.2 : 1, .15 * Math.PI, .85 * Math.PI); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, -70, 3.6, Math.PI * 1.1, Math.PI * 1.45); ctx.stroke();
 }
 function drawUpper(o) {
   if (o.legs > 0.01) {
     for (const sd of [-1, 1]) {
       const fx = sd * L(9, 18, o.legs), fy = L(-47, -38, o.legs);
-      ctx.strokeStyle = COL.metal; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      ctx.strokeStyle = OUT; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(sd * 8, -58); ctx.lineTo(fx, fy); ctx.stroke();
-      ctx.fillStyle = COL.metal; ctx.fillRect(fx - 3, fy - 1, 6, 2);
+      ctx.strokeStyle = COL.metal; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(sd * 8, -58); ctx.lineTo(fx, fy); ctx.stroke();
+      shp(COL.metal, .9, () => rr(fx - 3.2, fy - 1.1, 6.4, 2.2, 1));
     }
   }
-  poly([-10, -60, -16, -50, -16, -46, -10, -50], COL.orange);
-  poly([10, -60, 16, -50, 16, -46, 10, -50], COL.orange);
-  poly([-4, -48, 4, -48, 6, -43, -6, -43], COL.metal);
+  shp(COL.orange, 1.1, () => polyPath([-10, -60, -16, -50, -16, -46, -10, -50]));
+  shp(COL.orange, 1.1, () => polyPath([10, -60, 16, -50, 16, -46, 10, -50]));
+  shp(COL.metal, 1.1, () => polyPath([-4, -48, 4, -48, 6, -43, -6, -43]));
   ctx.fillStyle = COL.cream; ctx.fillRect(-10, -84.5, 20, 37);
   ctx.fillStyle = COL.creamD; ctx.fillRect(5, -84.5, 5, 37);
   ctx.fillStyle = COL.blue; ctx.fillRect(-10, -56, 20, 3.2);
-  ctx.fillStyle = COL.orange; ctx.beginPath(); ctx.moveTo(-10, -84);
-  ctx.bezierCurveTo(-10, -96, -6, -104, 0, -110); ctx.bezierCurveTo(6, -104, 10, -96, 10, -84);
-  ctx.closePath(); ctx.fill();
+  ctx.lineWidth = 1.1; ctx.strokeStyle = OUT; ctx.strokeRect(-10, -84.5, 20, 37);
+  const nose = () => {
+    ctx.moveTo(-10, -84);
+    ctx.bezierCurveTo(-10, -96, -6, -104, 0, -110); ctx.bezierCurveTo(6, -104, 10, -96, 10, -84);
+    ctx.closePath();
+  };
+  ctx.beginPath(); nose(); ctx.fillStyle = COL.orange; ctx.fill();
   ctx.save(); ctx.clip();
   ctx.fillStyle = COL.orangeD; ctx.fillRect(4, -112, 8, 30);
+  ctx.fillStyle = 'rgba(255,230,200,.45)'; ctx.beginPath(); ctx.ellipse(-4.5, -94, 1.6, 5, .25, 0, 7); ctx.fill();
   ctx.restore();
-  ctx.fillStyle = '#b6512f'; ctx.fillRect(-10, -85.5, 20, 1.6);
-  circle(0, -70, 6.4, COL.ink); circle(0, -70, 4.8, COL.glass);
-  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.arc(0, -70, 3.2, Math.PI * 1.05, Math.PI * 1.45); ctx.stroke();
+  ctx.beginPath(); nose(); ctx.lineWidth = 1.1; ctx.strokeStyle = OUT; ctx.stroke();
+  ctx.fillStyle = '#b6512f'; ctx.fillRect(-9.5, -85.5, 19, 1.4);
+  circle(0, -70, 6.4, COL.ink);
+  drawAstronaut(o.astroJump || 0);
+  ctx.lineWidth = 1.1; ctx.strokeStyle = OUT; ctx.beginPath(); ctx.arc(0, -70, 6.4, 0, 7); ctx.stroke();
 }
 function drawRocket(o) {
   ctx.save();
   ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.s, o.s); ctx.translate(0, o.pivot);
+  if (o.sqx && (o.sqx !== 1 || o.sqy !== 1)) { ctx.translate(0, o.sqA || 0); ctx.scale(o.sqx, o.sqy); ctx.translate(0, -(o.sqA || 0)); }
   if (o.upper) drawChute(o);
+  if (o.upper && o.heat) drawHeat(o.heat);
   if (o.booster && o.flame > 0) drawFlame(0, o.flame, 15);
   if (o.upper && !o.booster && o.flameUp > 0) drawFlame(-43, o.flameUp, 10);
   if (o.upper) drawUpper(o);
@@ -354,7 +504,7 @@ function rocketXform(S) {
     const padH = S.scene === 'earth' ? 7 * baseS() : 0;
     y = gY() - padH - (S.ry - S.cam) * viewH - 60 * s;
   }
-  return { x, y, s, ang: S.ang, pivot: 60 };
+  return { x, y, s, ang: S.ang, pivot: 60, sqx: S.sqx, sqy: S.sqy, sqA: S.sqA };
 }
 function toScreen(R, lx, ly) {
   const px = lx * R.s, py = (ly + R.pivot) * R.s, c = Math.cos(R.ang), sn = Math.sin(R.ang);
@@ -362,122 +512,179 @@ function toScreen(R, lx, ly) {
 }
 
 /* ───────────── planeetat ───────────── */
-function planetDisk(x, y, r, base, deco) {
+function celDisk(x, y, r, base, shade, deco) {
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
-  ctx.fillStyle = base; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  const xa = Math.max(x - r, -10), xb = Math.min(x + r, W + 10), ya = Math.max(y - r, -10), yb = Math.min(y + r, H + 10);
+  ctx.fillStyle = base; ctx.fillRect(xa, ya, xb - xa, yb - ya);
   if (deco) deco();
-  ctx.globalAlpha = .2; ctx.fillStyle = PAT.speck;
-  ctx.translate(x, y); ctx.fillRect(-r, -r, 2 * r, 2 * r); ctx.translate(-x, -y);
+  ctx.globalAlpha = .18; ctx.fillStyle = PAT.speck;
+  ctx.translate(x, y); ctx.fillRect(xa - x, ya - y, xb - xa, yb - ya); ctx.translate(-x, -y);
   ctx.globalAlpha = 1;
-  const g = ctx.createRadialGradient(x - r * .35, y - r * .35, r * .15, x, y, r * 1.02);
-  g.addColorStop(0, 'rgba(255,255,255,.1)'); g.addColorStop(.65, 'rgba(18,22,56,0)'); g.addColorStop(1, 'rgba(18,22,56,.35)');
-  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  ctx.fillStyle = shade; ctx.beginPath();
+  ctx.rect(xa, ya, xb - xa, yb - ya); ctx.arc(x - r * .16, y - r * .16, r * .98, 0, Math.PI * 2, true);
+  ctx.fill('evenodd');
+  ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.ellipse(x - r * .42, y - r * .5, r * .22, r * .1, -.75, 0, 7); ctx.fill();
+  circle(x - r * .14, y - r * .67, r * .04, 'rgba(255,255,255,.5)');
   ctx.restore();
+  ctx.lineWidth = clamp(r * .035, 2, 5); ctx.strokeStyle = OUT; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
 }
-function blobs(x, y, r, seed, n, col, size = .22) {
-  const q = rng(seed); ctx.fillStyle = col;
+function blobPath(cx, cy, rad, q, n = 9, wob = .4) {
+  const pts = [];
   for (let i = 0; i < n; i++) {
-    const cx = x + (q() * 2 - 1) * r * .8, cy = y + (q() * 2 - 1) * r * .8, br = r * size * (.6 + q() * .8);
-    ctx.beginPath();
-    for (let j = 0; j < 3; j++) {
-      const ox = cx + (q() - .5) * br, oy = cy + (q() - .5) * br * .7, rr2 = br * (.5 + q() * .5);
-      ctx.moveTo(ox + rr2, oy); ctx.arc(ox, oy, rr2, 0, 7);
-    }
-    ctx.fill();
+    const a = i / n * Math.PI * 2, r2 = rad * (1 - wob / 2 + wob * q());
+    pts.push([cx + Math.cos(a) * r2, cy + Math.sin(a) * r2 * .82]);
+  }
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], nx = pts[(i + 1) % n];
+    if (i === 0) { const pv = pts[n - 1]; ctx.moveTo((pv[0] + p[0]) / 2, (pv[1] + p[1]) / 2); }
+    ctx.quadraticCurveTo(p[0], p[1], (p[0] + nx[0]) / 2, (p[1] + nx[1]) / 2);
+  }
+  ctx.closePath();
+}
+function wavyBands(x, y, r, cols, n, amp, freq, seed, clipX = false) {
+  const q = rng(seed);
+  const xa = clipX ? Math.max(-r, -x - 40) : -r, xb = clipX ? Math.min(r, W - x + 40) : r;
+  const step = Math.max(2, Math.min(r / 14, 24));
+  for (let i = 0; i < n; i++) {
+    const y0 = y - r + (i + .5) * (2 * r / n), th = (2 * r / n) * (.4 + .5 * q()), ph = q() * 6;
+    if (clipX && (y0 + th < -50 || y0 - th > H + 50)) continue;
+    ctx.fillStyle = cols[i % cols.length]; ctx.beginPath();
+    for (let xx = xa; xx <= xb + step; xx += step) ctx.lineTo(x + xx, y0 - th / 2 + Math.sin(xx / r * freq + ph) * amp * r);
+    for (let xx = xb + step; xx >= xa - step; xx -= step) ctx.lineTo(x + xx, y0 + th / 2 + Math.sin(xx / r * freq + ph + .6) * amp * r);
+    ctx.closePath(); ctx.fill();
   }
 }
-function ring(x, y, rx, ry, rot, front, layers) {
+function ring(x, y, rx, ry, rot, front, layers, r) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.lineCap = 'round';
   for (const [sc, lw, col, dash] of layers) {
     ctx.beginPath(); ctx.ellipse(0, 0, rx * sc, ry * sc, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
-    ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.setLineDash(dash || []); ctx.stroke();
+    ctx.lineWidth = lw * r; ctx.strokeStyle = col; ctx.setLineDash(dash ? dash.map(d => d * r) : []); ctx.stroke();
   }
   ctx.setLineDash([]); ctx.restore();
 }
+function ringSparkles(x, y, rx, ry, rot, sc, r, n, seed) {
+  const q = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const a = .2 + q() * 2.7, ph = q() * 6;
+    const px = Math.cos(a) * rx * sc, py = Math.sin(a) * ry * sc;
+    const k = Math.max(0, Math.sin(now * 2.2 + ph));
+    sparkle4(x + px * Math.cos(rot) - py * Math.sin(rot), y + px * Math.sin(rot) + py * Math.cos(rot), r * .09 * k, '#fff6d8', k);
+  }
+}
 function drawEarth(x, y, r) {
-  circle(x, y, r * 1.035, 'rgba(170,200,255,.22)');
-  planetDisk(x, y, r, '#7f98da', () => {
-    blobs(x, y, r, 11, 9, '#8fc2a6', .2);
-    ctx.strokeStyle = 'rgba(244,236,223,.55)'; ctx.lineCap = 'round'; ctx.lineWidth = r * .03;
-    const q = rng(5);
-    for (let i = 0; i < 12; i++) {
-      const cx = x + (q() * 2 - 1) * r, cy = y + (q() * 2 - 1) * r, rr2 = r * (.08 + q() * .14);
-      ctx.beginPath(); ctx.arc(cx, cy, rr2, q() * 3, q() * 3 + 1.6); ctx.stroke();
+  circle(x, y, r * 1.05, 'rgba(160,190,255,.18)');
+  celDisk(x, y, r, '#7f98da', 'rgba(25,35,90,.3)', () => {
+    const q = rng(11);
+    for (const [dx, dy, rad] of [[-.3, -.62, .3], [.32, -.7, .2], [.35, .12, .3], [.02, .6, .22], [-.62, .1, .18]]) {
+      const sd = (q() * 1e6) | 0, cx = x + dx * r, cy = y + dy * r;
+      ctx.fillStyle = '#6fa88a'; blobPath(cx + r * .025, cy + r * .03, rad * r, rng(sd)); ctx.fill();
+      ctx.fillStyle = '#93c6a4'; blobPath(cx, cy, rad * r, rng(sd)); ctx.fill();
+      ctx.fillStyle = '#b4d8b4'; blobPath(cx - rad * r * .2, cy - rad * r * .15, rad * r * .35, rng(sd + 1), 7); ctx.fill();
+    }
+    ctx.fillStyle = '#f4ecdf'; blobPath(x - r * .05, y - r * .97, r * .22, rng(4), 8, .5); ctx.fill();
+    ctx.strokeStyle = 'rgba(248,242,232,.85)'; ctx.lineCap = 'round'; ctx.lineWidth = r * .035;
+    for (let i = 0; i < 10; i++) {
+      const cx = x + (q() * 2 - 1) * r * .9, cy = y + (q() * 2 - 1) * r * .9, rr2 = r * (.07 + q() * .12), a0 = q() * 6;
+      ctx.beginPath(); ctx.arc(cx, cy, rr2, a0, a0 + 1.5 + q()); ctx.stroke();
     }
   });
 }
 function drawMoon(x, y, r) {
-  planetDisk(x, y, r, '#b9c1ea', () => {
-    blobs(x, y, r, 3, 5, '#8e9ad6', .26);
+  celDisk(x, y, r, '#c3cbef', 'rgba(60,70,150,.3)', () => {
+    blobs(x, y, r, 3, 4, '#a9b3e6', .3);
     const q = rng(9);
-    for (let i = 0; i < 7; i++) {
-      const cx = x + (q() * 2 - 1) * r * .7, cy = y + (q() * 2 - 1) * r * .7, cr = r * (.05 + q() * .07);
-      circle(cx, cy, cr, '#a3acdf');
-      ctx.strokeStyle = '#8590cc'; ctx.lineWidth = r * .015; ctx.beginPath(); ctx.arc(cx, cy, cr, 0, 7); ctx.stroke();
+    for (let i = 0; i < 11; i++) {
+      const cx = x + (q() * 2 - 1) * r * .75, cy = y + (q() * 2 - 1) * r * .75, cr = r * (.05 + q() * .11);
+      circle(cx, cy, cr, '#8f9ad2');
+      circle(cx + cr * .18, cy + cr * .18, cr * .8, '#aab3e4');
+      ctx.strokeStyle = '#e4e8fb'; ctx.lineWidth = cr * .22; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(cx, cy, cr * 1.04, -.2, 1.8); ctx.stroke();
     }
+    for (let i = 0; i < 26; i++) circle(x + (q() * 2 - 1) * r, y + (q() * 2 - 1) * r, r * (.012 + q() * .015), '#a3acdf');
   });
 }
+function blobs(x, y, r, seed, n, col, size) {
+  const q = rng(seed); ctx.fillStyle = col;
+  for (let i = 0; i < n; i++) {
+    blobPath(x + (q() * 2 - 1) * r * .6, y + (q() * 2 - 1) * r * .6, r * size * (.6 + q() * .8), rng(seed * 10 + i), 9, .5);
+    ctx.fill();
+  }
+}
 function drawSaturn(x, y, r) {
-  const rx = r * 1.9, ry = r * .46, rot = -.32;
-  const layers = [[1, r * .2, '#e98a60'], [.84, r * .045, '#b75236'], [1.11, r * .035, '#f4b08a']];
-  ring(x, y, rx, ry, rot, false, layers);
-  planetDisk(x, y, r, '#dc7650', () => {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot * .5);
-    [[-.55, '#c96443'], [-.18, '#e99168'], [.2, '#c96443'], [.55, '#e99168']].forEach(([o, c]) => {
-      ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, o * r, r * 1.1, r * .075, 0, 0, 7); ctx.fill();
-    });
+  const rx = r * 2, ry = r * .48, rot = -.3;
+  const RL = [[.73, .015, OUT], [.78, .07, 'rgba(210,118,80,.75)'], [.88, .13, '#e8976d'], [.975, .03, '#4a2e3e'],
+    [1.07, .14, '#f2b98f'], [1.165, .045, '#e48a62'], [1.21, .018, OUT]];
+  ring(x, y, rx, ry, rot, false, RL, r);
+  celDisk(x, y, r, '#e07d55', 'rgba(110,35,30,.3)', () => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.translate(-x, -y);
+    wavyBands(x, y, r * 1.15, ['#ec9a6e', '#d06b46', '#f3b088', '#c9643f', '#e98a60'], 9, .03, 3, 5);
+    ctx.fillStyle = '#f6c49f'; ctx.beginPath(); ctx.ellipse(x + r * .32, y + r * .38, r * .15, r * .075, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#c45f3c'; ctx.lineWidth = r * .018; ctx.stroke();
+    ctx.restore();
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.strokeStyle = 'rgba(50,20,40,.3)'; ctx.lineWidth = r * .24;
+    ctx.beginPath(); ctx.ellipse(0, r * .13, rx * .95, ry * .95, 0, 0, Math.PI); ctx.stroke();
     ctx.restore();
   });
-  ring(x, y, rx, ry, rot, true, layers);
+  ring(x, y, rx, ry, rot, true, RL, r);
+  ringSparkles(x, y, rx, ry, rot, 1.07, r, 5, 3);
 }
 function drawUranus(x, y, r) {
   const rx = r * 1.75, ry = r * .38, rot = -1.15;
-  const layers = [[1, r * .06, 'rgba(226,192,106,.5)'], [1, r * .085, '#ecca72', [r * .01, r * .07]], [1.12, r * .03, 'rgba(236,202,114,.7)', [r * .01, r * .05]]];
-  ring(x, y, rx, ry, rot, false, layers);
-  planetDisk(x, y, r, '#a9b3e3', () => {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot + Math.PI / 2);
-    [[-.4, '#96a2db'], [.1, '#bcc4ec'], [.5, '#96a2db']].forEach(([o, c]) => {
-      ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(o * r, 0, r * .09, r * 1.1, 0, 0, 7); ctx.fill();
-    });
+  const RL = [[.9, .025, 'rgba(239,206,120,.55)'], [1, .05, 'rgba(226,192,106,.5)'], [1, .085, '#efce78', [.012, .075]],
+    [1.14, .035, '#e2c06a', [.01, .05]]];
+  ring(x, y, rx, ry, rot, false, RL, r);
+  celDisk(x, y, r, '#a9b6e6', 'rgba(40,50,130,.3)', () => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot + Math.PI / 2); ctx.translate(-x, -y);
+    wavyBands(x, y, r * 1.1, ['#b8c3ee', '#9aa7de', '#c4cdf2', '#909dd8'], 7, .02, 2, 8);
     ctx.restore();
+    ctx.globalAlpha = .65; circle(x - r * .2, y - r * .25, r * .36, '#cbd3f5'); ctx.globalAlpha = 1;
   });
-  ring(x, y, rx, ry, rot, true, layers);
+  ring(x, y, rx, ry, rot, true, RL, r);
+  ringSparkles(x, y, rx, ry, rot, 1, r, 6, 8);
 }
 function drawVenusPlanet(x, y, r) {
-  circle(x, y, r * 1.03, 'rgba(246,220,160,.25)');
-  planetDisk(x, y, r, '#f0cf92', () => {
-    ctx.lineCap = 'round';
-    for (let i = -5; i <= 5; i++) {
-      ctx.strokeStyle = i % 2 ? 'rgba(227,176,108,.75)' : 'rgba(247,226,181,.8)';
-      ctx.lineWidth = r * .08; ctx.beginPath();
-      for (let xx = -r; xx <= r; xx += r / 12) ctx.lineTo(x + xx, y + i * r * .19 + Math.sin(xx / r * 3 + i * 1.7) * r * .05);
+  circle(x, y, r * 1.04, 'rgba(246,220,160,.22)');
+  celDisk(x, y, r, '#f2d095', 'rgba(120,60,20,.25)', () => {
+    wavyBands(x, y, r, ['#f7e0b0', '#e6b878', '#f0cc8d', '#dba566', '#f5d9a3'], 12, .05, 4, 9, true);
+    ctx.strokeStyle = 'rgba(250,236,205,.85)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.min(r * .022, 8);
+    for (const [dx, dy, sz] of [[-.4, -.2, .2], [.35, .3, .16], [.1, -.55, .12], [-.2, .55, .14]]) {
+      const cx = x + dx * r, cy = y + dy * r;
+      if (cx < -r * sz * 3 || cx > W + r * sz * 3 || cy < -r * sz * 3 || cy > H + r * sz * 3) continue;
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 3.2; a += .15) { const rad = r * sz * (.12 + a / (Math.PI * 3.2)); ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * .7); }
       ctx.stroke();
     }
   });
 }
+const BODY = {};
 function bodies(S) {
-  const m = Math.min(W, viewH);
+  const m = Math.min(W, viewH), M = Math.max(W, viewH);
   const sx = bx => W * (.5 + (bx - S.travel));
+  BODY.moon = BODY.saturn = BODY.uranus = null;
   if (S.earthA > 0.01) {
-    const R = Math.min(Math.max(W, viewH) * .4, viewH * .7);
-    drawEarth(W * (.3 - S.travel * .8), viewH * .72 + R + (1 - S.earthA) * viewH * .7, R);
+    const R = Math.min(M * .4, viewH * .7);
+    drawEarth(W * (.3 - S.travel * .8), viewH * .66 + R + (1 - S.earthA) * viewH * .7, R);
   }
   const dy = portrait() ? viewH * .3 : 0;
-  const list = [
-    [2.0, viewH * .3 + dy, m * .14, drawMoon],
-    [5.02, viewH * .36 + dy, m * .16, drawSaturn],
-    [8.0, viewH * .38 + dy, m * .14, drawUranus],
-  ];
-  for (const [bx, y, r, fn] of list) {
+  for (const [key, bx, y, r, fn] of [
+    ['moon', 2.0, viewH * .3 + dy, m * .14, drawMoon],
+    ['saturn', 5.02, viewH * .36 + dy, m * .16, drawSaturn],
+    ['uranus', 8.0, viewH * .38 + dy, m * .14, drawUranus],
+  ]) {
     const x = sx(bx);
-    if (x > -r * 2.5 && x < W + r * 2.5) fn(x, y, r);
+    if (x > -r * 2.5 && x < W + r * 2.5) { fn(x, y, r); BODY[key] = { x, y, r }; }
   }
-  // Venus, joka kasvaa lähestyessä
-  const z = S.venusZoom, r0 = m * .26;
-  const r = r0 * (1 + 7 * z * z);
-  const x = L(sx(11.03), W * .5, z), y = L(viewH * .45 + dy * .6, viewH * .5 + r * .78, z);
-  if (x - r < W && x + r > 0) drawVenusPlanet(x, y, r);
+  // Venus: lähestyy, kasvaa horisontiksi ja täyttää lopulta koko ruudun
+  const vz = S.venusZoom, r0 = m * .26;
+  const x0 = sx(11.03), top0 = viewH * .45 + dy * .6 - r0;
+  const r1 = M * 1.3, top1 = viewH * .8, r2 = M * 5, top2 = -viewH * .15;
+  let r, x, top;
+  if (vz <= 1) { r = r0 * Math.pow(r1 / r0, vz); x = L(x0, W * .5, vz); top = L(top0, top1, vz); }
+  else { const k = vz - 1; r = r1 * Math.pow(r2 / r1, k); x = W * .5; top = L(top1, top2, k); }
+  if (x - r < W && x + r > 0 && top < H) drawVenusPlanet(x, top + r, r);
 }
 
 /* ───────────── maisemat ───────────── */
@@ -500,15 +707,17 @@ function drawStars(S, alpha, vx, vy) {
   for (const s of STARS) {
     const x = ((s.u * W - offX * s.par) % W + W) % W;
     const y = ((s.v * H + offY * s.par) % H + H) % H;
-    const a = alpha * (.7 + .3 * Math.sin(now * 1.7 + s.tw));
+    const a = alpha * (.72 + .28 * Math.sin(now * 1.5 + s.tw));
     const svx = vx * s.par, svy = vy * s.par;
     if (Math.hypot(svx, svy) > 150) {
       ctx.globalAlpha = a * .75; ctx.strokeStyle = s.col; ctx.lineCap = 'round';
       ctx.lineWidth = Math.max(1, s.big ? s.sz * U * .55 : s.sz * U * 1.6);
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + svx * .07, y - svy * .07); ctx.stroke();
     }
-    if (s.big) drawStar(x, y, s.sz * U * 1.1, s.rot, s.col, a);
-    else { ctx.globalAlpha = a; circle(x, y, Math.max(.8, s.sz * U), s.col); }
+    if (s.big) {
+      drawStar(x, y, s.sz * U * 1.15, s.rot, s.col, a);
+      if (s.sz > 1.3) circle(x - s.sz * U * .25, y - s.sz * U * .3, s.sz * U * .14, `rgba(255,255,255,${.7 * a})`);
+    } else { ctx.globalAlpha = a; circle(x, y, Math.max(.8, s.sz * U), s.col); }
   }
   ctx.globalAlpha = 1;
 }
@@ -522,6 +731,34 @@ function drawClouds(S, front) {
     if (y < -w || y > H + w) continue;
     const a = S.scene === 'venus' ? .9 : .9 * (1 - clamp((c.wy - 5) / 3));
     drawCloud(c.u * W, y, w, col, shade, front ? a * .85 : a);
+  }
+}
+function drawSpeed(S) {
+  if (S.speed <= .01) return;
+  ctx.strokeStyle = S.scene === 'venus' ? '#fff6e1' : '#f4ecdf'; ctx.lineCap = 'round';
+  for (let i = 0; i < 24; i++) {
+    const fx = (i * .618034) % 1, len = H * (.06 + .08 * ((i * .377) % 1)), sp = 1.3 + ((i * .531) % 1);
+    const y = ((((i * .29) - now * sp) % 1) + 1) % 1 * (H + len) - len;
+    ctx.globalAlpha = S.speed * (.25 + .4 * ((i * .71) % 1)); ctx.lineWidth = 1.5 + ((i * .43) % 1) * 2.5;
+    ctx.beginPath(); ctx.moveTo(fx * W, y); ctx.lineTo(fx * W, y + len); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawWall(S) {
+  if (S.wall <= 0 || S.wall >= 1) return;
+  const span = 2.4 * H, oy = H * 1.1 - S.wall * 3.6 * H, M = Math.max(W, H);
+  const [c1, c2] = S.scene === 'venus' ? ['#f8dfab', '#e2a865'] : ['#f6e4bd', '#dcae74'];
+  for (const pass of [0, 1]) for (const p of WALL) {
+    const x = p.u * W, y = oy + p.v * span, r = (.2 + .08 * p.k) * M;
+    if (y + r * 1.3 < 0 || y - r * 1.3 > H) continue;
+    const off = pass ? 0 : r * .07;
+    ctx.fillStyle = pass ? c1 : c2;
+    ctx.beginPath(); ctx.arc(x + off, y + off, r, 0, 7);
+    for (let j = 0; j < 4; j++) {
+      const a = p.b + j * 1.6, bx = x + off + Math.cos(a) * r * .85, by = y + off + Math.sin(a) * r * .85;
+      ctx.moveTo(bx + r * .35, by); ctx.arc(bx, by, r * .35, 0, 7);
+    }
+    ctx.fill();
   }
 }
 function hills(g, amp, base, f1, f2, ph, col) {
@@ -538,7 +775,6 @@ function drawEarthGround(S) {
   hills(g, .03, .075, 6, 15, 1, '#3a4380');
   hills(g, .02, .035, 9, 21, 3, '#2e3670');
   ctx.fillStyle = '#262d5e'; ctx.fillRect(0, g, W, viewH * 2);
-  // tähtiä muistuttavia kukkia maassa
   const q = rng(3);
   for (let i = 0; i < 18; i++) drawStar(q() * W, g + (q() * .3 + .05) * viewH, U * (.5 + q() * .5), q(), '#f3dc9b', .35);
 
@@ -554,7 +790,6 @@ function drawEarthGround(S) {
   ctx.fillStyle = COL.tower; ctx.fillRect(tx1 - 1.5 * s, tTop - 3 * s, tx2 - tx1 + 3 * s, 3 * s);
   const blink = (Math.sin(now * 3) > .2) ? 1 : .35;
   circle((tx1 + tx2) / 2, tTop - 5 * s, 1.8 * s, `rgba(255,170,110,${blink})`);
-  // sillat
   const armK = 1 - S.arm, armY = padTop - 70 * s;
   if (armK > .01) {
     const len = (tx1 - (X + 10 * s)) * armK;
@@ -564,31 +799,35 @@ function drawEarthGround(S) {
     const hy = padTop - 30 * s; ctx.moveTo(tx1, hy - 6 * s);
     ctx.quadraticCurveTo(L(tx1, X + 11 * s, armK * .6), hy + 4 * s, L(tx1, X + 11 * s, armK), hy); ctx.stroke();
   }
-  // laukaisualusta
   ctx.fillStyle = '#7f86b8'; ctx.fillRect(X - 38 * s, padTop, 76 * s, 7 * s);
   ctx.fillStyle = '#6a70a3'; ctx.fillRect(X - 38 * s, padTop + 5 * s, 76 * s, 2 * s);
   ctx.fillStyle = '#a0a6d4'; ctx.fillRect(X - 38 * s, padTop, 76 * s, 1.3 * s);
   ctx.fillStyle = '#1e2449'; ctx.fillRect(X - 9 * s, padTop + 1.3 * s, 18 * s, 5.7 * s);
-  // kiinnittimet
   for (const sd of [-1, 1]) {
-    const px = X + sd * 17 * s;
-    const a = -sd * (Math.PI * .72) + sd * S.clamps * 1.1;
+    const px = X + sd * 17 * s, a = -sd * (Math.PI * .72) + sd * S.clamps * 1.1;
     ctx.save(); ctx.translate(px, padTop); ctx.rotate(a);
     ctx.fillStyle = COL.orange; rr(-1.4 * s, -1.4 * s, 9 * s, 2.8 * s, 1.4 * s); ctx.fill();
     ctx.restore();
     circle(px, padTop, 1.8 * s, COL.metal);
   }
 }
+let VOLC = null;
 function drawVenusGround(S) {
   const g = gY() + S.cam * viewH;
+  VOLC = null;
   if (g - viewH * .3 > H) return;
-  // tulivuoret
-  ctx.fillStyle = '#c47a4e';
   for (const [cx, w, h] of [[.15, .35, .2], [.62, .5, .26], [.95, .3, .16]]) {
-    ctx.beginPath(); ctx.moveTo(W * (cx - w / 2), g); ctx.lineTo(W * (cx - w * .08), g - viewH * h);
-    ctx.quadraticCurveTo(W * cx, g - viewH * h * 1.05, W * (cx + w * .08), g - viewH * h);
-    ctx.lineTo(W * (cx + w / 2), g); ctx.closePath(); ctx.fill();
+    const pts = () => {
+      ctx.moveTo(W * (cx - w / 2), g); ctx.lineTo(W * (cx - w * .08), g - viewH * h);
+      ctx.quadraticCurveTo(W * cx, g - viewH * h * 1.05, W * (cx + w * .08), g - viewH * h);
+      ctx.lineTo(W * (cx + w / 2), g); ctx.closePath();
+    };
+    ctx.beginPath(); pts(); ctx.fillStyle = '#c47a4e'; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.fillStyle = '#b06640'; ctx.fillRect(W * cx, g - viewH * h * 1.1, W * w, viewH * h * 1.2);
+    ctx.fillStyle = '#e09a62'; ctx.fillRect(W * (cx - w * .08), g - viewH * h - 2, W * w * .16, viewH * h * .08); ctx.restore();
+    ctx.beginPath(); pts(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(22,27,61,.45)'; ctx.stroke();
   }
+  VOLC = [W * .15, g - viewH * .2 - U * 2];
   hills(g, .015, .04, 7, 17, 2, '#a35837');
   ctx.fillStyle = '#8a4630'; ctx.fillRect(0, g, W, viewH * 2);
   const q = rng(21);
@@ -629,16 +868,23 @@ function drawParts(S) {
   }
   ctx.globalAlpha = 1;
 }
-function emitters(S, R, dt) {
+function burst(S, x, y, n, speed, kind = 'star') {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = speed * (.5 + Math.random());
+    spawn(S, x, y, Math.cos(a) * v, Math.sin(a) * v, U * (kind === 'star' ? .9 + Math.random() * .8 : .3 + Math.random() * .5), 0, .8 + Math.random() * .5, kind);
+  }
+}
+function emitters(S, R, dt, extraFlame) {
   const s = R.s, n = dt * 60;
   const dir = [-Math.sin(S.ang), Math.cos(S.ang)];
-  if (S.booster && S.flame > .05 && S.scene === 'earth') {
+  const flame = Math.max(S.flame, extraFlame);
+  if (S.booster && flame > .05 && S.scene === 'earth') {
     const [nx, ny] = toScreen(R, 0, 4);
     if (S.ry < .03) {
       const padTop = gY() + S.cam * viewH - 7 * baseS();
-      for (let i = 0; i < 2 * n; i++) {
+      for (let i = 0; i < 2 * n * flame; i++) {
         const sd = Math.random() < .5 ? -1 : 1;
-        spawn(S, nx + sd * Math.random() * 8 * s, padTop - Math.random() * 3 * s, sd * (80 + Math.random() * 260) * U * .1 * S.flame * 3,
+        spawn(S, nx + sd * Math.random() * 8 * s, padTop - Math.random() * 3 * s, sd * (80 + Math.random() * 260) * U * .3 * flame,
           -(10 + Math.random() * 40), (3 + Math.random() * 4) * s, 9 * s, 2 + Math.random() * 1.5, 'smoke');
       }
     } else if (S.cam < 10) {
@@ -651,7 +897,7 @@ function emitters(S, R, dt) {
     const [nx, ny] = toScreen(R, 0, -38);
     const space = S.scene === 'earth';
     for (let i = 0; i < 1.5 * n; i++) {
-      if (space) spawn(S, nx, ny, dir[0] * 260 * U * .1 * 2 + (Math.random() - .5) * 60, dir[1] * 260 * U * .1 * 2 + (Math.random() - .5) * 60,
+      if (space) spawn(S, nx, ny, dir[0] * 52 * U + (Math.random() - .5) * 60, dir[1] * 52 * U + (Math.random() - .5) * 60,
         U * (.3 + Math.random() * .4), 0, .5 + Math.random() * .4, 'spark');
       else spawn(S, nx + (Math.random() - .5) * 6 * s, ny + Math.random() * 10 * s, (Math.random() - .5) * 40, 20,
         (2 + Math.random() * 2) * s, 6 * s, 1.5, 'smoke');
@@ -667,13 +913,16 @@ function emitters(S, R, dt) {
 /* ───────────── kuvituksen päällykset ───────────── */
 function arrow(x, y1, y2, col, w) {
   const dir = Math.sign(y2 - y1), hs = w * 2.6;
-  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = OUT; ctx.lineWidth = w + 4;
   ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2 - dir * hs * .6); ctx.stroke();
-  poly([x - hs, y2 - dir * hs, x + hs, y2 - dir * hs, x, y2], col);
+  ctx.strokeStyle = col; ctx.lineWidth = w;
+  ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2 - dir * hs * .6); ctx.stroke();
+  shp(col, 2.5, () => polyPath([x - hs, y2 - dir * hs, x + hs, y2 - dir * hs, x, y2]));
 }
 function drawArrows(S, R) {
   if (S.arrows <= .01) return;
-  const px = labelPx(), ax = R.x - 30 * R.s, bob = Math.sin(now * 4) * R.s * 2, w = Math.max(3, U * 1.2);
+  const px = labelPx(), ax = R.x - 30 * R.s, bob = Math.sin(now * 4) * R.s * 2, w = Math.max(4, U * 1.3);
   ctx.globalAlpha = S.arrows;
   const [, upA] = toScreen(R, 0, -64), [, upB] = toScreen(R, 0, -104);
   const [, dnA] = toScreen(R, 0, -36), [, dnB] = toScreen(R, 0, 4);
@@ -697,11 +946,11 @@ function drawXrayLabels(S, R) {
 function drawCountdown(S) {
   if (S.cd == null) return;
   const k = S.cdk, sc = 1 + .5 * (1 - easeOut(clamp(k * 3))), a = 1 - sg(k, .7, 1) * .7;
-  const size = clamp(viewH * .2, 60, 170);
-  const x = Math.max(W * .2, W * .5 - 48 * baseS()), y = viewH * .42;
-  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.globalAlpha = a;
+  const size = clamp(viewH * .22, 60, 230);
+  const x = Math.max(W * .2, W * .5 - 50 * baseS()), y = viewH * .42;
+  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.rotate(Math.sin(k * 9) * .06 * (1 - k)); ctx.globalAlpha = a;
   ctx.font = `600 ${size}px Fredoka, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = size * .09; ctx.strokeStyle = COL.navy; ctx.lineJoin = 'round';
+  ctx.lineWidth = size * .12; ctx.strokeStyle = OUT; ctx.lineJoin = 'round';
   ctx.strokeText(String(S.cd), 0, 0); ctx.fillStyle = COL.gold; ctx.fillText(String(S.cd), 0, 0);
   ctx.restore();
 }
@@ -709,40 +958,135 @@ function drawCelebrate(S, R) {
   if (S.celebrate <= .01) return;
   const [cx, cy] = toScreen(R, 0, -76);
   for (let i = 0; i < 10; i++) {
-    const a = i / 10 * Math.PI * 2 + now * .35, rad = (48 + 6 * Math.sin(now * 2 + i)) * R.s * S.celebrate;
-    drawStar(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * .8, U * (1.4 + .5 * Math.sin(now * 3 + i)), now + i, i % 3 ? COL.gold : COL.salmon, S.celebrate);
+    const a = i / 10 * Math.PI * 2 + now * .35, rad = (50 + 6 * Math.sin(now * 2 + i)) * R.s * S.celebrate;
+    drawStar(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * .8, U * (1.5 + .5 * Math.sin(now * 3 + i)), now + i, i % 3 ? COL.gold : COL.salmon, S.celebrate, true);
   }
 }
 
 /* ───────────── raketin osat (napautettavat) ───────────── */
 const HOTS = [
-  { id: 'nose', lx: 0, ly: -98, name: 'Kärki', text: 'Kärki on pyöreä ja suippo, jotta ilma virtaa sen ohi helposti, kun raketti kiitää ylöspäin.' },
-  { id: 'win', lx: 0, ly: -70, name: 'Ikkuna', text: 'Ikkunan takana on hytti. Siellä astronautit istuvat turvavöissä koko matkan ajan.' },
-  { id: 'stage', lx: -11, ly: -47, name: 'Vaiheet', text: 'Raketti on kahdessa osassa eli vaiheessa. Iso alaosa irrotetaan, kun sen polttoaine loppuu.' },
-  { id: 'tank', lx: 0, ly: -28, name: 'Tankit', text: 'Rungossa on isot tankit. Toisessa on polttoainetta ja toisessa happea.' },
-  { id: 'fin', lx: -17, ly: -9, name: 'Evät', text: 'Evät auttavat rakettia pysymään suorassa ilmassa – vähän niin kuin nuolen sulat.' },
-  { id: 'eng', lx: 0, ly: -2, name: 'Moottori', text: 'Moottori polttaa polttoainetta ja happea. Syntyy kuumaa kaasua, joka suihkuaa ulos suuttimesta.' },
+  { id: 'nose', lx: 0, ly: -98, name: 'Kärki', text: 'Terävä kärki halkaisee ilmaa. Suiih!' },
+  { id: 'win', lx: -7, ly: -70, name: 'Ikkuna', text: 'Ikkunasta kurkistaa astronautti. Hei hei!' },
+  { id: 'fin', lx: -17, ly: -9, name: 'Evät', text: 'Evät pitävät raketin suorassa.' },
+  { id: 'eng', lx: 0, ly: -2, name: 'Moottori', text: 'Moottorista tulee tulta. Vuuush!' },
 ];
-let hotRects = [], info = null;
+let hotRects = [], poke = null;
+const pokeAge = id => poke && poke.id === id ? now - poke.t0 : 99;
 function drawHotspots(S, R) {
   hotRects = [];
   if (S.hot <= .01) return;
-  const px = labelPx(), lx = R.x - 28 * R.s, gap = px * 2.1;
+  const px = labelPx() * 1.15, lx = R.x - 28 * R.s, gap = px * 2.3;
   const items = HOTS.map(h => { const [sx, sy] = toScreen(R, h.lx, h.ly); return { ...h, sx, sy }; }).sort((a, b) => a.sy - b.sy);
   let last = -1e9;
   for (const it of items) { it.y2 = Math.max(it.sy, last + gap); last = it.y2; }
   ctx.globalAlpha = S.hot;
   for (const it of items) {
-    const sel = info === it.id, pulse = (now * .9 + it.sy * .003) % 1;
-    ctx.strokeStyle = 'rgba(243,220,155,.75)'; ctx.lineWidth = 1.5;
+    const sel = poke && poke.id === it.id, pulse = (now * .9 + it.sy * .003) % 1;
+    ctx.strokeStyle = 'rgba(243,220,155,.75)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(it.sx, it.sy); ctx.lineTo(lx + 2, it.y2); ctx.stroke();
-    ctx.strokeStyle = `rgba(243,220,155,${.8 * (1 - pulse)})`; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(it.sx, it.sy, px * (.45 + .9 * pulse), 0, 7); ctx.stroke();
-    circle(it.sx, it.sy, px * .38, sel ? COL.orange : COL.gold);
-    const rect = pill(it.name, lx, it.y2, { align: 'right', px, bg: sel ? COL.orange : 'rgba(19,24,52,.9)', border: 'rgba(243,220,155,.5)' });
+    ctx.strokeStyle = `rgba(243,220,155,${.8 * (1 - pulse)})`; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(it.sx, it.sy, px * (.5 + 1 * pulse), 0, 7); ctx.stroke();
+    circle(it.sx, it.sy, px * .45, OUT); circle(it.sx, it.sy, px * .34, sel ? COL.orange : COL.gold);
+    const rect = pill(it.name, lx, it.y2, { align: 'right', px, bg: sel ? COL.orange : 'rgba(19,24,52,.92)', border: 'rgba(243,220,155,.55)' });
     hotRects.push({ id: it.id, rect, sx: it.sx, sy: it.sy });
   }
   ctx.globalAlpha = 1;
+}
+
+/* ───────────── piilotetut lisätähdet ───────────── */
+const found = new Set(), foundAt = {};
+let eggHits = [];
+const EGG_DRAW = {
+  star(sz) { drawStar(0, 0, sz, now * .4, COL.gold, 1, true); circle(-sz * .2, -sz * .25, sz * .13, 'rgba(255,255,255,.8)'); },
+  snow(sz) {
+    ctx.rotate(now * .3); ctx.strokeStyle = OUT; ctx.lineCap = 'round';
+    for (const [lw, col] of [[sz * .3, OUT], [sz * .15, '#e8f0ff']]) {
+      ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3, c = Math.cos(a), s = Math.sin(a);
+        ctx.moveTo(0, 0); ctx.lineTo(c * sz, s * sz);
+        const bx = c * sz * .55, by = s * sz * .55;
+        ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a + .7) * sz * .3, by + Math.sin(a + .7) * sz * .3);
+        ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a - .7) * sz * .3, by + Math.sin(a - .7) * sz * .3);
+      }
+      ctx.stroke();
+    }
+  },
+  balloon(sz, fa) {
+    if (fa >= 0 && fa < 3.5) { const k = fa; ctx.translate(Math.sin(k * 14) * sz * 1.5 * k, -k * k * sz * 6); ctx.rotate(Math.sin(k * 20) * .6); ctx.scale(Math.max(.3, 1 - k * .2), Math.max(.3, 1 - k * .2)); }
+    ctx.strokeStyle = 'rgba(244,236,223,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, sz * 1.3);
+    for (let i = 1; i <= 6; i++) ctx.lineTo(Math.sin(i * 1.3 + now * 3) * sz * .15, sz * 1.3 + i * sz * .35); ctx.stroke();
+    shp('#e0744d', 2.5, () => ctx.ellipse(0, 0, sz * .95, sz * 1.15, 0, 0, 7));
+    shp('#e0744d', 2, () => polyPath([-sz * .18, sz * 1.3, sz * .18, sz * 1.3, 0, sz * 1.1]));
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.ellipse(-sz * .35, -sz * .45, sz * .17, sz * .3, -.5, 0, 7); ctx.fill();
+  },
+  satellite(sz, fa) {
+    ctx.rotate(Math.sin(now * .5) * .4 + (fa >= 0 && fa < 1.5 ? fa * 8 : 0));
+    for (const sd of [-1, 1]) {
+      shp('#8ea7e2', 2, () => rr(sd > 0 ? sz * .5 : -sz * 1.6, -sz * .35, sz * 1.1, sz * .7, 2));
+      ctx.strokeStyle = 'rgba(22,27,61,.5)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 1; i < 3; i++) { const xx = (sd > 0 ? sz * .5 : -sz * 1.6) + i * sz * .367; ctx.moveTo(xx, -sz * .35); ctx.lineTo(xx, sz * .35); }
+      ctx.stroke();
+    }
+    shp(COL.gold, 2, () => rr(-sz * .5, -sz * .5, sz, sz, 3));
+    ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -sz * .5); ctx.lineTo(0, -sz); ctx.stroke();
+    circle(0, -sz, sz * .14, Math.sin(now * 5) > 0 ? COL.salmon : COL.cream);
+  },
+  flag(sz, fa) {
+    const wave = fa >= 0 && fa < 2 ? 3 : 1;
+    ctx.strokeStyle = OUT; ctx.lineWidth = sz * .14; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, sz * .9); ctx.lineTo(0, -sz * .9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -sz * .9);
+    for (let i = 0; i <= 8; i++) ctx.lineTo(i / 8 * sz * 1.2, -sz * .9 + Math.sin(i * .8 - now * 4 * wave) * sz * .08 * wave);
+    for (let i = 8; i >= 0; i--) ctx.lineTo(i / 8 * sz * 1.2, -sz * .15 + Math.sin(i * .8 - now * 4 * wave) * sz * .08 * wave);
+    ctx.closePath(); ctx.fillStyle = COL.cream; ctx.fill(); ctx.lineWidth = 1.5; ctx.stroke();
+    drawStar(sz * .55, -sz * .52, sz * .22, 0, COL.orange, 1);
+  },
+  moonlet(sz) {
+    circle(0, 0, sz * .8, OUT); circle(0, 0, sz * .7, '#c9c3cf');
+    circle(-sz * .2, -sz * .15, sz * .2, '#aaa3b3'); circle(sz * .25, sz * .2, sz * .13, '#aaa3b3');
+  },
+  volcano(sz, fa) {
+    const big = fa >= 0 && fa < 2;
+    for (let i = 0; i < 3; i++) {
+      const k = ((now * .5 + i / 3) % 1), r = sz * (.35 + k * .6) * (big ? 1.6 : 1);
+      ctx.globalAlpha = 1 - k; circle((i - 1) * sz * .25 + Math.sin(now + i) * sz * .1, -k * sz * 2.4, r, '#d7c7c0');
+    }
+    ctx.globalAlpha = 1;
+  },
+};
+function eggPos(e) { return e.at ? e.at() : [e.x * W, e.y * viewH]; }
+function drawEggs() {
+  eggHits = [];
+  const st = steps[cur];
+  if (!st.eggs) return;
+  const vis = doneAt == null ? 0 : clamp((now - doneAt) / .5);
+  if (vis <= 0) return;
+  st.eggs.forEach((e, i) => {
+    const p = eggPos(e);
+    if (!p) return;
+    const key = cur + ':' + i, fa = found.has(key) ? now - foundAt[key] : -1, sz = Math.max(13, U * (e.size || 2.3));
+    const bob = Math.sin(now * 1.6 + i * 2) * U * .6, x = p[0], y = p[1] + bob;
+    ctx.save(); ctx.globalAlpha = vis; ctx.translate(x, y);
+    if (fa >= 0 && fa < 1.1 && e.kind !== 'balloon') { const k = fa / 1.1; ctx.rotate(easeOut(k) * Math.PI * 2 * (e.kind === 'star' ? 1 : .15)); ctx.scale(1 + .7 * Math.sin(Math.PI * k), 1 + .7 * Math.sin(Math.PI * k)); }
+    EGG_DRAW[e.kind](sz, fa, i);
+    ctx.restore();
+    if (found.has(key)) for (let j = 0; j < 2; j++) {
+      const a = now * 1.3 + j * Math.PI, k = .6 + .4 * Math.sin(now * 3 + j * 2);
+      sparkle4(x + Math.cos(a) * sz * 1.5, y + Math.sin(a) * sz * 1.5, sz * .45 * k, '#fff6d8', vis * k);
+    }
+    if (!found.has(key)) {
+      const ph = (now * .3 + i * .41) % 1;
+      if (ph < .14) { const k = Math.sin(ph / .14 * Math.PI); sparkle4(x + sz * .7, y - sz * .7, sz * 1.2 * k, '#fff6d8', .95 * vis * k); }
+    }
+    eggHits.push({ key, x, y, r: Math.max(sz * 2.2, 46), e });
+  });
+}
+const totalEggs = () => steps.reduce((n, s) => n + (s.eggs ? s.eggs.length : 0), 0);
+function updateCount(bump) {
+  const el = $('count');
+  el.textContent = `⭐ ${found.size} / ${totalEggs()}`;
+  if (bump) { el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 300); }
 }
 
 /* ───────────── äänet ───────────── */
@@ -760,10 +1104,11 @@ function initAudio() {
     src.connect(lp).connect(rumbleGain).connect(AC.destination); src.start();
   } catch (e) { AC = null; }
 }
-function beep(f, d = .14, type = 'sine', vol = .16, delay = 0) {
+function beep(f, d = .14, type = 'sine', vol = .16, delay = 0, f2 = null) {
   if (!AC || muted || skipping) return;
   const t0 = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.value = f;
+  o.type = type; o.frequency.setValueAtTime(f, t0);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
   g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + d);
   o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + d + .02);
 }
@@ -776,77 +1121,82 @@ function noiseBurst(dur = .35, freq = 1200, vol = .3) {
   const g = AC.createGain(); g.gain.value = vol;
   src.connect(lp).connect(g).connect(AC.destination); src.start();
 }
+const chime = () => [880, 1175, 1568].forEach((f, i) => beep(f, .3, 'triangle', .12, i * .08));
 
 /* ───────────── vaiheet ───────────── */
 function initialState() {
   return {
-    scene: 'earth', cam: 0, ry: 0, rx: .5, syF: null, ang: 0, rs: 1,
-    flame: 0, flameUp: 0, booster: true, bst: null,
+    scene: 'earth', cam: 0, ry: 0, rx: .5, syF: null, ang: 0, rs: 1, sqx: 1, sqy: 1, sqA: 0,
+    flame: 0, flameUp: 0, booster: true, bst: null, heat: 0, speed: 0, wall: 0,
     fuel: 0, ox: 0, xray: 0, vent: 0, arm: 0, clamps: 0, arrows: 0, cd: null, cdk: 0, hot: 0, shake: 0,
-    travel: 0, earthA: 0, venusZoom: 0, fade: 0, legs: 0, chute: 0, chuteGone: 0, celebrate: 0,
+    travel: 0, earthA: 0, venusZoom: 0, legs: 0, chute: 0, chuteGone: 0, celebrate: 0,
   };
 }
 const spaceRs = () => clamp(W / (viewH * 1.35), .5, .8);
 const ASCENT = 13;
+const wordAt = (txt, lx, ly, dx = 0) => () => { const R = rocketXform(S), [x, y] = toScreen(R, lx, ly); word(txt, x + dx * R.s, y); };
 
 const steps = [
   {
     title: 'Raketti lähtöalustalla',
-    text: 'Tässä on meidän rakettimme! Se seisoo lähtöalustalla valmiina matkaan. Napauta raketin osia, niin näet, mitä ne tekevät.',
-    fact: 'Isoimmat raketit ovat korkeampia kuin 30-kerroksinen talo.',
+    text: 'Tässä on meidän rakettimme! Napauta raketin osia – ja etsi piilotettuja tähtiä.',
     btn: 'Seuraava ▶', dur: 1.2,
     update(S, t) { S.hot = sg(t, .2, 1.2); },
+    eggs: [{ kind: 'star', x: .87, y: .14, text: 'Isoimmat raketit ovat korkeampia kuin 30-kerroksinen talo!' }],
   },
   {
     title: 'Tankit täyteen',
-    text: 'Raketin tankkeihin pumpataan polttoainetta ja happea. Happea tarvitaan, koska ilman sitä mikään ei pala – eikä avaruudessa ole ilmaa, josta happea saisi.',
-    fact: 'Happi on niin kylmää, että se on nestettä. Siksi raketista tupruaa höyryä.',
+    text: 'Raketti tankataan. Se tarvitsee polttoainetta ja happea, jotta moottori voi palaa.',
     btn: 'Seuraava ▶', dur: 5,
     update(S, t) {
       S.hot = 0; S.xray = sg(t, 0, .8);
       S.ox = ease(sg(t, .8, 4.6)); S.fuel = ease(sg(t, 1, 4.8)); S.vent = t > 1.5 ? 1 : 0;
     },
+    eggs: [{ kind: 'snow', x: .13, y: .28, text: 'Raketin happi on niin kylmää, että se on nestettä. Siksi raketista tupruaa höyryä.' }],
   },
   {
     title: 'Lähtölaskenta',
-    text: 'Huoltotorni vetää sillan pois, ja kaikki tarkistetaan vielä kerran. Sitten lasketaan: viisi, neljä, kolme, kaksi, yksi…',
-    fact: 'Oikea lähtölaskenta alkaa jo monta tuntia ennen lähtöä.',
+    text: 'Torni vetää sillan pois. Lasketaan yhdessä: viisi, neljä, kolme, kaksi, yksi…',
     btn: 'Käynnistä moottori! 🔥', dur: 6.2,
     update(S, t) {
       S.xray = 1 - sg(t, 0, .8); S.arm = ease(sg(t, .3, 2.2));
       if (t >= 1 && t < 6) { S.cd = 5 - Math.floor(t - 1); S.cdk = (t - 1) % 1; } else S.cd = null;
     },
     ev: [[1, () => beep(660)], [2, () => beep(660)], [3, () => beep(660)], [4, () => beep(660)], [5, () => beep(990, .3)]],
+    eggs: [{ kind: 'star', x: .87, y: .16, text: 'Oikea lähtölaskenta alkaa jo monta tuntia ennen lähtöä.' }],
   },
   {
     title: 'Moottori käynnistyy',
-    text: 'Moottori polttaa polttoainetta ja happea. Syntyy tosi kuumaa kaasua, joka suihkuaa kovaa alaspäin – ja samalla se työntää rakettia ylöspäin! Kiinnittimet pitävät raketin vielä paikallaan.',
-    fact: 'Sama juttu tapahtuu, kun päästät ilmapallon irti: ilma suihkuaa taakse ja pallo sinkoaa eteenpäin.',
+    text: 'Moottori käynnistyy! Kuuma kaasu suihkuaa alas, ja se työntää rakettia ylös.',
     btn: 'Lähtö! 🚀', dur: 3.4,
     update(S, t) {
       S.vent = 0; S.flame = ease(sg(t, 0, 1.6)); S.shake = S.flame * .6; S.arrows = sg(t, 1.8, 2.6);
+      S.sqx = 1 + .03 * S.flame; S.sqy = 1 - .045 * S.flame; S.sqA = 0;
     },
+    ev: [[.5, wordAt('BRUUM!', 0, -10, 40)]],
+    eggs: [{ kind: 'balloon', x: .86, y: .3, text: 'Kun päästät ilmapallon irti, ilma suihkuaa taakse ja pallo sinkoaa eteenpäin. Raketti toimii samalla tavalla!' }],
   },
   {
     title: 'Nousu taivaalle',
-    text: 'Kiinnittimet aukeavat ja raketti nousee! Mitä ylemmäs mennään, sitä ohuemmaksi ilma käy ja sitä tummemmaksi taivas muuttuu.',
-    fact: 'Raketti kiihdyttää koko ajan kovempaa vauhtia. Avaruuteen pääsee alle kymmenessä minuutissa.',
+    text: 'Raketti nousee! Mitä ylemmäs mennään, sitä tummemmaksi taivas muuttuu.',
     btn: 'Seuraava ▶', dur: 8,
     update(S, t) {
       S.flame = 1; S.clamps = sg(t, 0, .5); S.arrows = 1 - sg(t, 0, .4);
       const a = ASCENT * Math.pow(sg(t, .2, 8), 2.1);
       S.ry = a; S.cam = Math.max(0, a - .12); S.shake = .6 * (1 - sg(t, 0, 4));
+      const crouch = 1 - sg(t, 0, .15), st = sg(t, 0, .2) * (1 - sg(t, .2, 1));
+      S.sqy = 1 - .045 * crouch + .1 * st; S.sqx = 1 + .03 * crouch - .06 * st;
     },
-    ev: [[.1, () => noiseBurst(.25, 500, .25)]],
+    ev: [[.1, () => noiseBurst(.25, 500, .25)], [.3, wordAt('VUUUSH!', 0, -40, 45)]],
+    eggs: [{ kind: 'star', x: .15, y: .2, text: 'Avaruuteen pääsee alle kymmenessä minuutissa.' }],
   },
   {
     title: 'Vaiheen irrotus',
-    text: 'Alaosan polttoaine on käytetty. Tyhjä vaihe irrotetaan, ja se putoaa takaisin alas. Nyt raketti on paljon kevyempi, ja yläosan oma moottori jatkaa matkaa.',
-    fact: 'Joidenkin rakettien alaosa lentää takaisin ja laskeutuu, jotta sitä voidaan käyttää uudestaan.',
+    text: 'Tyhjä alaosa irtoaa ja putoaa pois. Nyt raketti on kevyempi ja jatkaa matkaa.',
     btn: 'Seuraava ▶', dur: 5,
     update(S, t, S0) {
       const climb = 1.4 * t / 5;
-      S.ry = S0.ry + climb; S.cam = S0.cam + climb; S.shake = 0;
+      S.ry = S0.ry + climb; S.cam = S0.cam + climb; S.shake = 0; S.sqx = S.sqy = 1;
       S.flame = 1 - sg(t, .1, .5);
       if (t >= .8) {
         const d = t - .8;
@@ -858,16 +1208,14 @@ const steps = [
     ev: [[.8, () => {
       noiseBurst(.4, 1600, .35);
       const R = rocketXform(S), [jx, jy] = toScreen(R, 0, -46);
-      for (let i = 0; i < 16; i++) {
-        const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 160;
-        spawn(S, jx, jy, Math.cos(a) * v, Math.sin(a) * v, U * (.3 + Math.random() * .5), 0, .8 + Math.random() * .5, 'spark');
-      }
+      burst(S, jx, jy, 16, 110, 'spark');
+      word('KLONK!', jx + 40 * R.s, jy);
     }]],
+    eggs: [{ kind: 'star', x: .83, y: .22, text: 'Joidenkin rakettien alaosa lentää takaisin ja laskeutuu, jotta sitä voi käyttää uudestaan.' }],
   },
   {
     title: 'Avaruudessa!',
-    text: 'Nyt ollaan avaruudessa. Täällä ei ole ilmaa, joka jarruttaisi, joten moottorin voi sammuttaa – raketti liitää eteenpäin omalla vauhdillaan. Tuolla alhaalla näkyy Maa.',
-    fact: 'Avaruudessa on aivan hiljaista, koska ääni tarvitsee ilmaa kulkeakseen. Astronautit leijuvat hytissä painottomina.',
+    text: 'Nyt ollaan avaruudessa! Moottorin voi sammuttaa, ja raketti liitää eteenpäin. Tuolla alhaalla on Maa.',
     btn: 'Kohti Kuuta ▶', dur: 5,
     update(S, t, S0) {
       const k = ease(sg(t, .3, 3));
@@ -875,32 +1223,41 @@ const steps = [
       S.syF = L(y0, portrait() ? .3 : .42, k); S.rx = L(.5, .3, k); S.ang = L(0, Math.PI / 2, k); S.rs = L(1, spaceRs(), k);
       S.flameUp = 1 - sg(t, 3, 3.5); S.earthA = ease(sg(t, .6, 3.6)); S.travel = .25 * ease(sg(t, 1.5, 5));
     },
+    eggs: [
+      { kind: 'satellite', x: .78, y: .2, text: 'Maata kiertää tuhansia satelliitteja. Ne auttavat esimerkiksi sääennusteissa ja kartoissa.' },
+      { kind: 'star', x: .9, y: .55, size: 1.8, text: 'Avaruudessa on aivan hiljaista, koska ääni tarvitsee ilmaa kulkeakseen.' },
+    ],
   },
   {
     title: 'Kuu',
-    text: 'Ohitamme Kuun. Se kiertää Maata, ja sen pinnalla on kuoppia eli kraattereita. Ihmiset ovat käyneet Kuussa – sinne pääsee raketilla noin kolmessa päivässä.',
-    fact: 'Kuussa ei ole ilmaa eikä tuulta, joten astronauttien jalanjäljet ovat yhä tallella.',
+    text: 'Tuossa on Kuu. Sen pinnalla on kuoppia eli kraattereita.',
     btn: 'Pikakelaus ⏩', dur: 4.5,
     update(S, t, S0) { S.rs = spaceRs(); S.travel = L(S0.travel, 1.8, ease(sg(t, 0, 4.5))); },
+    eggs: [{ kind: 'flag', size: 2.4, at: () => BODY.moon && [BODY.moon.x - BODY.moon.r * .3, BODY.moon.y - BODY.moon.r * 1.05],
+      text: 'Astronautit veivät Kuuhun lippuja ja jättivät sinne jalanjälkiä. Kuussa ei tuule, joten jäljet ovat yhä tallella.' }],
   },
   {
     title: 'Saturnus',
-    text: 'Pikakelaus! Tämä renkaallinen planeetta on Saturnus. Sen renkaat ovat jäästä ja kivenmurikoista.',
-    fact: 'Oikeasti matka Saturnukseen kestää vuosia, ja se on paljon kauempana kuin Venus. Tämä on avaruuden kiertoajelu!',
+    text: 'Pikakelaus! Tässä on Saturnus. Sen renkaat ovat jäätä ja kiveä.',
     btn: 'Seuraava planeetta ⏩', dur: 5,
     update(S, t, S0) { S.rs = spaceRs(); S.travel = L(S0.travel, 4.8, ease(sg(t, 0, 5))); },
+    eggs: [
+      { kind: 'moonlet', size: 2, at: () => { const b = BODY.saturn; if (!b) return null; const a = now * .45; return [b.x + Math.cos(a) * b.r * 2.6, b.y + Math.sin(a) * b.r * 1.25]; },
+        text: 'Saturnusta kiertää yli 200 kuuta!' },
+      { kind: 'star', x: .12, y: .75, size: 1.8, text: 'Oikeasti Saturnus on paljon kauempana kuin Venus, ja matka sinne kestää vuosia. Tämä on avaruuden kiertoajelu!' },
+    ],
   },
   {
     title: 'Uranus',
-    text: 'Tämä sinertävä planeetta on Uranus. Sekin on jättiläisplaneetta, jolla on ohuet renkaat.',
-    fact: 'Uranus pyörii kyljellään – siksi sen renkaat ovat melkein pystyssä.',
+    text: 'Tämä sinertävä planeetta on Uranus. Silläkin on renkaat.',
     btn: 'Kohti Venusta ▶', dur: 5,
     update(S, t, S0) { S.rs = spaceRs(); S.travel = L(S0.travel, 7.8, ease(sg(t, 0, 5))); },
+    eggs: [{ kind: 'star', at: () => BODY.uranus && [BODY.uranus.x + BODY.uranus.r * 1.3, BODY.uranus.y - BODY.uranus.r * 1.25],
+      text: 'Uranus pyörii kyljellään – siksi sen renkaat ovat melkein pystyssä.' }],
   },
   {
     title: 'Kohti Venusta',
-    text: 'Tuolla on Venus, matkan määränpää! Avaruudessa jarrutetaan kääntämällä raketti ympäri ja käynnistämällä moottori. Nyt kaasu työntää rakettia taaksepäin, ja vauhti hidastuu.',
-    fact: 'Venus on Maan naapuri ja taivaan kirkkain planeetta. Sen voi nähdä aamulla tai illalla kirkkaana tähtenä.',
+    text: 'Tuolla on Venus! Raketti kääntyy ympäri ja jarruttaa moottorilla.',
     btn: 'Laskeudu ▼', dur: 7,
     update(S, t, S0) {
       S.rs = spaceRs();
@@ -908,53 +1265,68 @@ const steps = [
       S.ang = L(Math.PI / 2, -Math.PI / 2, ease(sg(t, .8, 3)));
       S.flameUp = sg(t, 3, 3.4) * (1 - sg(t, 6.2, 6.8));
     },
+    eggs: [
+      { kind: 'star', x: .1, y: .72, text: 'Venus on taivaan kirkkain planeetta. Sen voi nähdä aamulla tai illalla kirkkaana tähtenä.' },
+      { kind: 'star', x: .52, y: .1, size: 1.7, text: 'Venus pyörii eri suuntaan kuin Maa. Siellä aurinko nousee lännestä!' },
+    ],
   },
   {
     title: 'Laskeutuminen',
-    text: 'Venuksella on tosi paksu ilmakehä. Laskuvarjo hidastaa vauhtia, ja aivan lopuksi laskeutumisjalat aukeavat ja moottori jarruttaa pehmeään laskeutumiseen.',
-    fact: 'Venuksen pilvet ovat niin paksuja, ettei sen pintaa näe avaruudesta lainkaan.',
-    btn: 'Seuraava ▶', dur: 10.5,
+    text: 'Raketti sukeltaa Venuksen paksuihin pilviin. Laskuvarjo aukeaa, ja jalat ojentuvat.',
+    btn: 'Seuraava ▶', dur: 13.2,
     update(S, t, S0) {
-      S.flameUp = 0;
-      if (t < 1.8) {
-        const z = Math.pow(sg(t, 0, 1.8), 2);
-        S.venusZoom = z; S.rx = L(S0.rx, .55, z); S.syF = L(S0.syF, .56, z); S.rs = L(S0.rs, S0.rs * .3, z);
-        S.fade = sg(t, 1.1, 1.8);
+      const s0 = spaceRs();
+      S.flameUp = 0; S.flame = 0; S.wall = sg(t, 4.2, 5.8);
+      if (t < 5) {
+        const a = ease(sg(t, 0, 2.4));
+        S.rs = s0; S.rx = L(S0.rx, .5, a); S.syF = L(S0.syF, .56, a);
+        S.ang = L(-Math.PI / 2, 0, ease(sg(t, .3, 2.1)));
+        S.venusZoom = a + ease(sg(t, 2.4, 5));
+        S.heat = sg(t, 2.6, 3.2) * (1 - sg(t, 4.5, 5));
+        S.speed = sg(t, 2.8, 3.6); S.shake = S.heat * .8;
         return;
       }
-      S.scene = 'venus'; S.syF = null; S.rx = .5; S.rs = .75; S.ang = 0; S.booster = false; S.bst = null;
-      S.venusZoom = 1; S.earthA = 0; S.fade = 1 - sg(t, 1.8, 2.6);
-      const p = sg(t, 2, 10.2), land = -38 * baseS() * .75 / viewH;
-      S.ry = L(3.2, land, 1 - Math.pow(1 - p, 2.2));
-      S.cam = Math.max(0, S.ry - .05);
-      S.chute = ease(sg(t, 2.2, 3));
-      S.chuteGone = ease(sg(p, .62, .82));
-      S.legs = ease(sg(p, .6, .8));
-      S.flameUp = sg(p, .76, .8) * (1 - sg(p, .97, 1)) * .8;
+      S.scene = 'venus'; S.syF = null; S.rx = .5; S.ang = 0; S.booster = false; S.bst = null;
+      S.earthA = 0; S.venusZoom = 2; S.heat = 0; S.shake = 0; S.speed = 1 - sg(t, 5, 6.5);
+      const rsV = L(s0, .75, ease(sg(t, 5, 7.5))); S.rs = rsV;
+      const sV = baseS() * rsV, off = (gY() - 60 * sV - .56 * viewH) / viewH;
+      const p = sg(t, 5, 12), land = -38 * sV / viewH;
+      S.ry = L(4.4, land, 1 - Math.pow(1 - p, 2)); S.cam = Math.max(0, S.ry - off);
+      S.chute = backOut(sg(t, 5.4, 6)); S.chuteGone = ease(sg(p, .72, .86)); S.legs = ease(sg(p, .7, .85));
+      S.flameUp = sg(p, .82, .86) * (1 - sg(p, .98, 1)) * .8;
+      if (t >= 12) { const k = t - 12, d = .14 * Math.exp(-k * 4.5) * Math.cos(k * 16); S.sqy = 1 - d; S.sqx = 1 + d * .7; S.sqA = -38; }
     },
-    ev: [[10.2, () => {
-      noiseBurst(.5, 300, .5);
-      const R = rocketXform(S), g = gY() + S.cam * viewH;
-      for (let i = 0; i < 18; i++) {
-        const sd = i % 2 ? 1 : -1;
-        spawn(S, R.x + sd * Math.random() * 14 * R.s, g - Math.random() * 3 * R.s, sd * (60 + Math.random() * 220), -(5 + Math.random() * 25),
-          (2.5 + Math.random() * 3) * R.s, 6 * R.s, 1.8 + Math.random(), 'smoke');
-      }
-    }]],
+    ev: [
+      [5.5, () => { beep(500, .18, 'triangle', .16, 0, 900); wordAt('POKS!', 0, -150, 40)(); }],
+      [12, () => {
+        noiseBurst(.5, 300, .5);
+        const R = rocketXform(S), g = gY() + S.cam * viewH;
+        for (let i = 0; i < 18; i++) {
+          const sd = i % 2 ? 1 : -1;
+          spawn(S, R.x + sd * Math.random() * 14 * R.s, g - Math.random() * 3 * R.s, sd * (60 + Math.random() * 220), -(5 + Math.random() * 25),
+            (2.5 + Math.random() * 3) * R.s, 6 * R.s, 1.8 + Math.random(), 'smoke');
+        }
+        word('TÖMPS!', R.x + 45 * R.s, g - 20 * R.s);
+      }],
+    ],
+    eggs: [{ kind: 'star', x: .85, y: .2, text: 'Venuksen pinnalla ilma painaa yhtä paljon kuin vesi lähes kilometrin syvyydessä meressä.' }],
   },
   {
     title: 'Perillä Venuksessa!',
-    text: 'Laskeutuminen onnistui! Venus on aurinkokunnan kuumin planeetta: pinnalla on yli 400 astetta lämmintä, ja taivas on täynnä paksuja keltaisia pilviä.',
-    fact: 'Pisimpään kestänyt oikea Venus-luotain toimi kuumalla pinnalla noin kaksi tuntia.',
+    text: 'Perillä! Venus on tosi kuuma planeetta, ja sen taivas on keltainen.',
     btn: 'Uusi matka ↺', dur: 3,
-    update(S, t) { S.celebrate = ease(sg(t, 0, 1.5)); S.flameUp = 0; },
-    ev: [[0, () => { [523, 659, 784, 1047].forEach((f, i) => beep(f, .35, 'triangle', .14, i * .13)); }]],
+    update(S, t) { S.celebrate = ease(sg(t, 0, 1.5)); S.flameUp = 0; S.sqx = S.sqy = 1; S.speed = 0; },
+    ev: [[0, () => { [523, 659, 784, 1047].forEach((f, i) => beep(f, .35, 'triangle', .14, i * .13)); }], [.4, wordAt('JEE!', 0, -120, -45)]],
+    eggs: [
+      { kind: 'volcano', at: () => VOLC, text: 'Venuksella on enemmän tulivuoria kuin millään muulla aurinkokunnan planeetalla.' },
+      { kind: 'star', x: .86, y: .16, text: 'Pisimpään kestänyt oikea Venus-luotain toimi kuumalla pinnalla noin kaksi tuntia.' },
+    ],
   },
 ];
 
 /* ───────────── tila ja navigointi ───────────── */
 let cur = 0, t = 0, S0s = [initialState()], S = initialState(), fired = new Set();
-let lastTravel = null, lastCam = null, lastScene = 'earth';
+let lastTravel = null, lastCam = null, lastScene = 'earth', lastNav = 0, doneAt = null;
 
 function computeState(i, tt) {
   const st = { ...S0s[i] };
@@ -965,18 +1337,20 @@ const $ = id => document.getElementById(id);
 const dotsEl = $('dots');
 steps.forEach(() => { const d = document.createElement('div'); d.className = 'dot'; dotsEl.appendChild(d); });
 
-function setInfo(id) {
-  info = id;
-  const h = HOTS.find(x => x.id === id), el = $('info');
-  if (h) { el.innerHTML = `<b>${h.name}:</b> ${h.text}`; el.classList.add('show'); }
+function setInfo(html) {
+  const el = $('info');
+  if (html) { el.innerHTML = html; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
   else { el.textContent = ''; el.classList.remove('show'); }
 }
-let uiBusy = null;
+let uiBusy = null, toastTimer = 0;
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
 function refreshUI() {
   const st = steps[cur];
   $('title').textContent = st.title;
   $('text').textContent = st.text;
-  $('fact').innerHTML = `<b>Tiesitkö?</b> ${st.fact}`;
   $('back').disabled = cur === 0;
   [...dotsEl.children].forEach((d, i) => d.className = 'dot' + (i < cur ? ' done' : i === cur ? ' on' : ''));
   uiBusy = null;
@@ -987,16 +1361,33 @@ function refreshButton() {
   uiBusy = busy;
   const b = $('next');
   b.classList.toggle('busy', busy);
-  b.textContent = busy ? '⏩ Kelaa' : steps[cur].btn;
+  b.innerHTML = busy ? '<span>• • •</span>' : steps[cur].btn;
 }
 function go(i) {
-  cur = i; t = 0; fired = new Set(); setInfo(null); lastTravel = null; lastCam = null;
+  cur = i; t = 0; fired = new Set(); setInfo(null); poke = null; words = []; doneAt = null;
+  lastTravel = null; lastCam = null; lastNav = performance.now();
   refreshUI(); measure();
 }
-function next() {
+const coarse = matchMedia('(pointer: coarse)').matches;
+let triedFs = false;
+function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function enterFs() {
+  const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (f) { try { const p = f.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) { } }
+}
+function toggleFs() {
+  if (isFs()) { const d = document; (d.exitFullscreen || d.webkitExitFullscreen).call(d); }
+  else enterFs();
+}
+function next(fromKey = false) {
   initAudio();
   const st = steps[cur];
-  if (t < st.dur) { t = st.dur; skipping = true; return; }
+  if (t < st.dur) {                       // animaation aikana nappi ei tee mitään (näppäimistöllä voi kelata)
+    if (fromKey) { t = st.dur; skipping = true; }
+    return;
+  }
+  if (performance.now() - lastNav < 700) return;   // tökkimissuoja
+  if (coarse && !triedFs && !isFs()) { triedFs = true; enterFs(); }
   if (cur === steps.length - 1) { S0s = [initialState()]; parts = []; go(0); return; }
   S0s[cur + 1] = computeState(cur, st.dur);
   go(cur + 1);
@@ -1006,31 +1397,78 @@ function back() {
   if (cur === 0) return;
   parts = []; go(cur - 1);
 }
-$('next').addEventListener('click', next);
-$('back').addEventListener('click', back);
-$('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; initAudio(); });
-$('fs').addEventListener('click', toggleFs);
-function toggleFs() {
-  const d = document, el = d.documentElement;
-  if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-  else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+function holdButton(el, ms, fn) {
+  let start = 0, raf = 0;
+  const set = p => el.style.setProperty('--p', p);
+  const tick = () => {
+    if (!start) return;
+    const k = (performance.now() - start) / ms;
+    set(Math.min(1, k));
+    if (k >= 1) { start = 0; set(0); fn(); return; }
+    raf = requestAnimationFrame(tick);
+  };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); initAudio();
+    if (el.disabled) return;
+    start = performance.now(); try { el.setPointerCapture(e.pointerId); } catch (_) { }
+    raf = requestAnimationFrame(tick);
+  });
+  const cancel = () => {
+    if (!start) return;
+    cancelAnimationFrame(raf); start = 0; set(0);
+    toast('Pidä nappia hetki pohjassa');
+  };
+  el.addEventListener('pointerup', cancel); el.addEventListener('pointercancel', cancel);
+  el.addEventListener('click', e => e.preventDefault());
 }
+$('next').addEventListener('click', () => next(false));
+holdButton($('back'), 600, back);
+holdButton($('mute'), 600, () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; toast(muted ? 'Äänet pois' : 'Äänet päällä'); });
+holdButton($('fs'), 600, toggleFs);
 addEventListener('keydown', e => {
-  if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); next(); }
+  if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); next(true); }
   else if (e.key === 'ArrowLeft') back();
   else if (e.key === 'f' || e.key === 'F') toggleFs();
-  else if (e.key === 'm' || e.key === 'M') $('mute').click();
+  else if (e.key === 'm' || e.key === 'M') { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; }
 });
+// estä zoomaus, vieritys ja pitkän painalluksen valikot
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault());
+document.addEventListener('contextmenu', e => e.preventDefault());
+
 cv.addEventListener('pointerdown', e => {
   initAudio();
-  let best = null, bd = 1e9;
+  const x = e.clientX, y = e.clientY;
+  // piilotetut tähdet
+  let egg = null, bd = 1e9;
+  for (const h of eggHits) { const d = Math.hypot(x - h.x, y - h.y); if (d < h.r && d < bd) { bd = d; egg = h; } }
+  if (egg) {
+    const first = !found.has(egg.key);
+    found.add(egg.key); foundAt[egg.key] = now;
+    chime(); burst(S, egg.x, egg.y, first ? 12 : 6, 120);
+    if (egg.e.kind === 'volcano') { burst(S, egg.x, egg.y, 16, 160, 'spark'); noiseBurst(.4, 400, .3); }
+    setInfo(`${first ? '⭐ <b>Löysit!</b> ' : '⭐ '}${egg.e.text}`);
+    updateCount(first);
+    return;
+  }
+  // raketin osat
+  let best = null; bd = 1e9;
   for (const h of hotRects) {
     const r = h.rect;
-    if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { best = h; break; }
-    const d = Math.hypot(e.clientX - h.sx, e.clientY - h.sy);
-    if (d < bd && d < 40) { bd = d; best = h; }
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { best = h; break; }
+    const d = Math.hypot(x - h.sx, y - h.sy);
+    if (d < bd && d < 48) { bd = d; best = h; }
   }
-  if (best) { setInfo(best.id); beep(740, .09, 'triangle', .12); }
+  if (!best) return;
+  const hot = HOTS.find(h => h.id === best.id);
+  poke = { id: best.id, t0: now };
+  setInfo(`<b>${hot.name}:</b> ${hot.text}`);
+  const R = rocketXform(S);
+  if (best.id === 'nose') { const [nx, ny] = toScreen(R, 0, -104); burst(S, nx, ny, 10, 140); beep(1320, .25, 'triangle', .12, 0, 1980); }
+  if (best.id === 'win') { beep(660, .12, 'triangle', .12); beep(880, .15, 'triangle', .12, .12); }
+  if (best.id === 'fin') beep(220, .5, 'sine', .2, 0, 520);
+  if (best.id === 'eng') { noiseBurst(.5, 600, .3); word('PUH!', R.x + 34 * R.s, R.y + 50 * R.s); }
 });
 
 /* ───────────── pääsilmukka ───────────── */
@@ -1046,17 +1484,27 @@ function frame(ts) {
   if (S.scene !== lastScene) { parts = []; lastScene = S.scene; }
   for (const [et, fn] of st.ev || []) if (t >= et && !fired.has(et)) { fired.add(et); fn(); }
   skipping = false;
+  if (t >= st.dur && doneAt == null) doneAt = now;
   refreshButton();
 
   let vT = 0, vC = 0;
   if (lastTravel != null && dt > 0) { vT = (S.travel - lastTravel) / dt; vC = (S.cam - lastCam) / dt; }
   lastTravel = S.travel; lastCam = S.cam;
-  const inSpace = S.scene === 'earth' && S.cam > 8;
-  if (inSpace) starDrift += dt * U * 1.2;
+  if (S.scene === 'earth' && S.cam > 8) starDrift += dt * U * 1.2;
 
   const R = rocketXform(S);
-  if (S.scene === 'venus' && S.chute > 0 && S.chuteGone < 1) R.ang = .05 * Math.sin(now * 1.4) * S.chute * (1 - S.chuteGone);
-  emitters(S, R, dt);
+  let extraFlame = 0, astroJump = 0;
+  if (cur === 0) {
+    const af = pokeAge('fin');
+    if (af < 1.3) {
+      const w = .08 * Math.sin(af * 20) * Math.exp(-af * 3.2), bx = R.x, by = R.y + 60 * R.s;
+      R.ang = w; R.x = bx + Math.sin(w) * 60 * R.s; R.y = by - Math.cos(w) * 60 * R.s;
+    }
+    const ae = pokeAge('eng'); if (ae < 1) extraFlame = .6 * Math.sin(Math.PI * ae);
+    const aw = pokeAge('win'); if (aw < 1) astroJump = Math.abs(Math.sin(aw * Math.PI * 2)) * (1 - aw);
+  }
+  if (S.scene === 'venus' && S.chute > 0 && S.chuteGone < 1) R.ang = .07 * Math.sin(now * 1.6) * Math.min(1, S.chute) * (1 - S.chuteGone);
+  emitters(S, R, dt, extraFlame);
   updateParts(S, dt);
 
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1073,7 +1521,10 @@ function frame(ts) {
     drawClouds(S, false);
     drawVenusGround(S);
   }
+  drawEggs();
+  drawSpeed(S);
   drawParts(S);
+  drawWall(S);
   if (S.bst) {
     const s = baseS(), padH = 7 * s;
     const by = gY() - padH - (S.bst.wy - S.cam) * viewH;
@@ -1081,27 +1532,30 @@ function frame(ts) {
     drawRocket({ x: W * (S.rx + S.bst.dx), y: by - 25 * s, s, ang: S.bst.ang, pivot: 25, booster: true, upper: false, flame: 0, xray: 0 });
     ctx.globalAlpha = 1;
   }
-  drawRocket({ ...R, booster: S.booster, upper: true, flame: S.flame, flameUp: S.flameUp, xray: S.xray, fuel: S.fuel, ox: S.ox, legs: S.legs, chute: S.chute, chuteGone: S.chuteGone });
+  drawRocket({ ...R, booster: S.booster, upper: true, flame: Math.max(S.flame, extraFlame), flameUp: S.flameUp, xray: S.xray, fuel: S.fuel, ox: S.ox,
+    legs: S.legs, chute: S.chute, chuteGone: S.chuteGone, heat: S.heat, astroJump });
   drawClouds(S, true);
   ctx.restore();
 
   drawXrayLabels(S, R);
   drawArrows(S, R);
   drawHotspots(S, R);
+  if (cur === 0 && pokeAge('win') < 2) { const [wx, wy] = toScreen(R, 4, -75); bubble('Hei hei! 👋', wx, wy); }
   drawCountdown(S);
   drawCelebrate(S, R);
-  if (S.fade > 0) { ctx.globalAlpha = S.fade; ctx.fillStyle = '#f3cf8a'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  drawWords(dt);
   ctx.globalAlpha = .07; ctx.fillStyle = PAT.fabric; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
 
   if (rumbleGain && AC) {
     const airy = S.scene === 'venus' ? 1 : 1 - clamp((S.cam - 5) / 4);
-    const target = muted ? 0 : (S.flame * .55 + S.flameUp * .3) * airy;
+    const target = muted ? 0 : (S.flame * .55 + S.flameUp * .3) * airy + S.heat * .45;
     rumbleGain.gain.setTargetAtTime(target, AC.currentTime, .08);
   }
 }
 
 resize();
 refreshUI();
+updateCount(false);
 requestAnimationFrame(ts => { prev = ts; requestAnimationFrame(frame); });
 </script>
 </body>
