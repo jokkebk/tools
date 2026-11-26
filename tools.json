@@ -91,6 +91,13 @@
         "message": "Left/right hand piano trainer"
       }
     },
+    "rakettimatka.html": {
+      "last_commit": {
+        "hash": "41a3226ec8584f799da8e2e715f3f95b4f7fb10a",
+        "date": "2026-11-26T17:24:15+02:00",
+        "message": "Rework Rakettimatka for toddlers on iPad\n\nSimpler pokeable rocket parts with an astronaut in the window, facts\nmoved into hidden stars and objects to find on every page, detailed\ncel-shaded Moon, Earth and planets, evenly spaced stars, a continuous\nVenus entry and parachute landing, comic sound words and squash, and\ntap-proof controls with full screen and hold-to-press buttons.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+      }
+    },
     "rushhour.html": {
       "last_commit": {
         "hash": "4f8ad3d61ed235494353d2456270ac57da68e0b3",

@@ -15,6 +15,7 @@
 * [launchpad_test](launchpad_test.html)
 * [monsterbrush](monsterbrush.html)
 * [pianotrainer](pianotrainer.html)
+* [rakettimatka](rakettimatka.html)
 * [rushhour](rushhour.html)
 * [samefile](samefile.html)
 * [triangles](triangles.html)
@@ -23,6 +24,23 @@
 * [zipview](zipview.html)
 
 ## Tools
+
+### [rakettimatka](rakettimatka.html)
+
+A step-by-step rocket trip for small children, in Finnish, drawn as a comic-style take on a pair of space-print kids' trousers: navy sky, evenly scattered cream-gold stars, an orange ringed Saturn and a lavender Uranus with a glittery gold ring. Poke the rocket on the launch pad to make the astronaut wave or the fins wobble, then fuel up, count down, lift off with a "VUUUSH!", drop the first stage and coast past the Moon, Saturn and Uranus before glowing through Venus's atmosphere, punching through the clouds and parachuting to a squashy landing. Every page hides one or two little stars, a balloon, a satellite or a flag to find, each with a short fact; the controls are made for a toddler on an iPad, with a full-screen mode, a Next button that ignores taps during animations, and hold-to-press back, sound and full-screen buttons.
+
+> last updated: 2026-11-26 17:24:15
+> Rework Rakettimatka for toddlers on iPad
+> 
+> Simpler pokeable rocket parts with an astronaut in the window, facts
+> moved into hidden stars and objects to find on every page, detailed
+> cel-shaded Moon, Earth and planets, evenly spaced stars, a continuous
+> Venus entry and parachute landing, comic sound words and squash, and
+> tap-proof controls with full screen and hold-to-press buttons.
+> 
+> Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+>
+> [view commit](https://github.com/jokkebk/tools/commit/41a3226ec8584f799da8e2e715f3f95b4f7fb10a)
 
 ### [monsterbrush](monsterbrush.html)
 
