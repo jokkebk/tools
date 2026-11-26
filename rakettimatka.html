@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Rakettimatka</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #1b2142;
+    --gold: #f3dc9b;
+    --orange: #e0744d;
+    --cream: #f4ecdf;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--navy); color: var(--cream);
+    font-family: 'Fredoka', system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    touch-action: manipulation;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  #top {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: 16px; right: 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    pointer-events: none;
+  }
+  #dots { display: flex; gap: 6px; flex-wrap: wrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(243,220,155,.22); transition: background .3s; }
+  .dot.done { background: rgba(243,220,155,.65); }
+  .dot.on { background: var(--orange); box-shadow: 0 0 0 3px rgba(224,116,77,.3); }
+  #tools { display: flex; gap: 8px; }
+  .iconbtn {
+    pointer-events: auto; width: 44px; height: 44px; border-radius: 50%;
+    border: 2px solid rgba(243,220,155,.35); background: rgba(19,24,52,.6);
+    color: var(--gold); font-size: 19px; cursor: pointer;
+    display: grid; place-items: center; font-family: inherit;
+  }
+
+  #card {
+    position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(780px, calc(100% - 32px));
+    background: rgba(19,24,52,.86);
+    border: 2px solid rgba(243,220,155,.28);
+    border-radius: 24px; padding: 16px 20px 16px;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+  }
+  #title { font-weight: 600; color: var(--gold); font-size: clamp(21px, 2.2vmin + 11px, 32px); line-height: 1.15; }
+  #text { margin-top: 6px; font-size: clamp(15px, 1.3vmin + 9px, 21px); line-height: 1.4; }
+  #fact { margin-top: 8px; font-size: clamp(13px, 1vmin + 8px, 17px); color: #c8cdf0; line-height: 1.35; }
+  #fact b, #info b { color: var(--gold); font-weight: 500; }
+  #info {
+    display: none; margin-top: 10px; padding: 8px 12px; border-radius: 12px;
+    background: rgba(224,116,77,.16); border-left: 4px solid var(--orange);
+    font-size: clamp(14px, 1.2vmin + 9px, 19px); line-height: 1.38;
+  }
+  #info.show { display: block; }
+  #row { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  #back {
+    width: 54px; height: 54px; flex: none; border-radius: 50%;
+    border: 2px solid rgba(243,220,155,.4); background: transparent;
+    color: var(--gold); font-size: 22px; cursor: pointer; font-family: inherit;
+  }
+  #back:disabled { opacity: .3; cursor: default; }
+  #next {
+    flex: 1; min-height: 54px; border: none; border-radius: 999px;
+    background: var(--orange); color: #fff8ee; cursor: pointer;
+    font: 600 clamp(18px, 1.4vmin + 12px, 24px) 'Fredoka', system-ui, sans-serif;
+    box-shadow: 0 4px 0 #b4552f; transition: background .25s, box-shadow .25s;
+  }
+  #next:active { transform: translateY(2px); box-shadow: 0 2px 0 #b4552f; }
+  #next.busy { background: #555d8f; box-shadow: 0 4px 0 #3b416f; font-size: clamp(15px, 1vmin + 11px, 19px); }
+
+  @media (max-height: 520px) {
+    #card { padding: 10px 14px; }
+    #fact { display: none; }
+    #text { font-size: 15px; margin-top: 3px; }
+    #title { font-size: 20px; }
+    #row { margin-top: 8px; }
+    #next, #back { min-height: 44px; height: 44px; }
+    #back { width: 44px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="top">
+  <div id="dots"></div>
+  <div id="tools">
+    <button class="iconbtn" id="mute" title="Äänet (M)" aria-label="Äänet päälle tai pois">🔊</button>
+    <button class="iconbtn" id="fs" title="Koko ruutu (F)" aria-label="Koko ruutu">⛶</button>
+  </div>
+</div>
+
+<div id="card">
+  <div id="title"></div>
+  <div id="text"></div>
+  <div id="info"></div>
+  <div id="fact"></div>
+  <div id="row">
+    <button id="back" aria-label="Edellinen vaihe">◀</button>
+    <button id="next"></button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ───────────── perusapurit ───────────── */
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const L = (a, b, k) => a + (b - a) * k;
+const sg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const easeOut = k => 1 - Math.pow(1 - k, 2);
+function rng(seed) {
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mix(a, b, k) { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(L(v, B[i], k))).join(',')})`; }
+
+const COL = {
+  navy: '#1b2142', gold: '#f3dc9b', orange: '#e0744d', orangeD: '#c45e3b', salmon: '#ea8a62',
+  cream: '#f4ecdf', creamD: '#e2d5c1', blue: '#8ea7e2', glass: '#b3cbf2', ink: '#2b3263',
+  metal: '#4a5285', tower: '#c9653f',
+};
+
+/* ───────────── canvas ja asettelu ───────────── */
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const card = document.getElementById('card');
+let W = 0, H = 0, DPR = 1, viewH = 0, U = 1;
+const gY = () => viewH * 0.9;                                   // maanpinnan korkeus ruudulla
+const baseS = () => Math.min(viewH * 0.6, W * 1.25) / 112;      // raketin perusmittakaava
+const labelPx = () => clamp(U * 2.6, 12, 18);
+const portrait = () => W < viewH * .9;
+
+function measure() {
+  const r = card.getBoundingClientRect();
+  viewH = Math.max(H * 0.45, r.top - 8);
+  U = Math.min(W, viewH) / 100;
+}
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  measure();
+}
+addEventListener('resize', resize);
+new ResizeObserver(measure).observe(card);
+
+/* ───────────── kuviot: kangas ja planeettojen pilkut ───────────── */
+function makePattern(size, n, fn) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); const r = rng(size * 7 + n);
+  for (let i = 0; i < n; i++) fn(g, r, size);
+  return ctx.createPattern(c, 'repeat');
+}
+const PAT = {
+  fabric: makePattern(128, 3200, (g, r, s) => {
+    g.fillStyle = r() < .5 ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,.6)';
+    g.fillRect(r() * s, r() * s, 1, r() < .35 ? 2 : 1);
+  }),
+  speck: makePattern(96, 280, (g, r, s) => {
+    g.fillStyle = r() < .7 ? 'rgba(255,255,255,.75)' : 'rgba(30,30,70,.6)';
+    g.beginPath(); g.arc(r() * s, r() * s, .5 + r() * 1.2, 0, 7); g.fill();
+  }),
+};
+
+/* ───────────── tähdet ja pilvet ───────────── */
+const STARS = [];
+(() => {
+  const r = rng(42);
+  for (let i = 0; i < 60; i++) STARS.push({
+    u: r(), v: r(), big: true, sz: .7 + r() * .9, rot: r() * 1.3, par: .55 + r() * .45, tw: r() * 6.28,
+    col: r() < .12 ? '#ec9a6c' : (r() < .55 ? '#f3dc9b' : '#f5e6bd'),
+  });
+  for (let i = 0; i < 170; i++) STARS.push({
+    u: r(), v: r(), big: false, sz: .15 + r() * .25, par: .2 + r() * .35, tw: r() * 6.28,
+    col: r() < .6 ? '#efe2bb' : '#c9cdf0',
+  });
+})();
+const EARTH_CLOUDS = [], VENUS_CLOUDS = [];
+(() => {
+  const r = rng(7);
+  for (let i = 0; i < 16; i++) EARTH_CLOUDS.push({ wy: .9 + r() * 6.8, u: r(), w: 26 + r() * 30, front: i % 3 === 0 });
+  for (let i = 0; i < 18; i++) VENUS_CLOUDS.push({ wy: .45 + r() * 3.6, u: r(), w: 30 + r() * 36, front: i % 3 === 0 });
+})();
+
+/* ───────────── piirtoapurit ───────────── */
+function rr(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function poly(pts, col) {
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+  ctx.closePath(); ctx.fill();
+}
+function circle(x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+function starPath(x, y, r, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = rot + i * Math.PI / 5 - Math.PI / 2, rr2 = i % 2 ? r * .47 : r;
+    ctx.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2);
+  }
+  ctx.closePath();
+}
+function drawStar(x, y, r, rot, col, a) {
+  ctx.globalAlpha = a; ctx.fillStyle = col; ctx.strokeStyle = col;
+  ctx.lineJoin = 'round'; ctx.lineWidth = r * .32;
+  starPath(x, y, r, rot); ctx.fill(); ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+function pill(text, x, y, { align = 'left', bg = 'rgba(19,24,52,.88)', fg = COL.cream, px = 14, border = null } = {}) {
+  ctx.font = `600 ${px}px Fredoka, system-ui, sans-serif`;
+  const tw = ctx.measureText(text).width, w = tw + px * 1.3, h = px * 1.85;
+  const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+  rr(x0, y - h / 2, w, h, h / 2); ctx.fillStyle = bg; ctx.fill();
+  if (border) { ctx.strokeStyle = border; ctx.lineWidth = 2; ctx.stroke(); }
+  ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x0 + w / 2, y + px * .06);
+  return { x: x0, y: y - h / 2, w, h };
+}
+function cloudShape(x, y, w) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, w * .5, w * .15, 0, 0, 7);
+  for (const [dx, dy, r] of [[-.2, -.07, .17], [.06, -.13, .22], [.29, -.04, .14], [-.38, .0, .1]]) {
+    ctx.moveTo(x + dx * w + r * w, y + dy * w); ctx.arc(x + dx * w, y + dy * w, r * w, 0, 7);
+  }
+  ctx.fill();
+}
+function drawCloud(x, y, w, col, shade, a) {
+  if (a <= 0.01) return;
+  ctx.globalAlpha = a;
+  ctx.fillStyle = shade; cloudShape(x + w * .02, y + w * .05, w);
+  ctx.fillStyle = col; cloudShape(x, y, w);
+  ctx.globalAlpha = 1;
+}
+
+/* ───────────── raketti ───────────── */
+let now = 0;
+function drawFlame(y, k, w) {
+  if (k <= 0.01) return;
+  const f = .88 + .08 * Math.sin(now * 47) + .06 * Math.sin(now * 31 + 1) + .06 * Math.random();
+  const Ln = w * (2.5 + .7 * f) * k;
+  for (const [c, wf, lf] of [['#e8703f', 1, 1], ['#f4a24f', .72, .76], ['#fbe0a0', .42, .48]]) {
+    const ww = w * wf * (.7 + .3 * k), LL = Ln * lf;
+    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(-ww / 2, y);
+    ctx.bezierCurveTo(-ww * .7, y + LL * .35, -ww * .25, y + LL * .8, 0, y + LL);
+    ctx.bezierCurveTo(ww * .25, y + LL * .8, ww * .7, y + LL * .35, ww / 2, y);
+    ctx.closePath(); ctx.fill();
+  }
+}
+function drawBooster(o) {
+  poly([-11, -24, -21, -9, -21, -1, -11, -8], COL.orange);
+  poly([11, -24, 21, -9, 21, -1, 11, -8], COL.orange);
+  poly([-21, -9, -19, -9.5, -19, -1.3, -21, -1], COL.orangeD);
+  poly([-6, -7.5, 6, -7.5, 8, 0, -8, 0], COL.metal);
+  poly([2, -7.5, 6, -7.5, 8, 0, 4, 0], '#3a4170');
+  ctx.fillStyle = COL.cream; ctx.fillRect(-11, -46, 22, 39);
+  ctx.fillStyle = COL.creamD; ctx.fillRect(5, -46, 6, 39);
+  ctx.fillStyle = COL.orange; ctx.fillRect(-11, -11, 22, 3);
+  ctx.fillStyle = COL.blue; ctx.fillRect(-11, -42, 22, 3);
+  ctx.fillStyle = '#cbbfa9'; ctx.fillRect(-11, -48, 22, 2.2);
+  if (o.xray > 0.01) {
+    ctx.globalAlpha = o.xray;
+    ctx.fillStyle = '#232a52'; rr(-8, -38, 16, 12, 3); ctx.fill(); rr(-8, -24, 16, 12, 3); ctx.fill();
+    ctx.save(); rr(-8, -38, 16, 12, 3); ctx.clip();
+    ctx.fillStyle = '#8fb0ea'; ctx.fillRect(-8, -26 - 12 * o.ox, 16, 12 * o.ox);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-8, -26 - 12 * o.ox, 16, .8);
+    ctx.restore();
+    ctx.save(); rr(-8, -24, 16, 12, 3); ctx.clip();
+    ctx.fillStyle = '#f2a25e'; ctx.fillRect(-8, -12 - 12 * o.fuel, 16, 12 * o.fuel);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-8, -12 - 12 * o.fuel, 16, .8);
+    ctx.restore();
+    ctx.strokeStyle = COL.cream; ctx.lineWidth = .8;
+    rr(-8, -38, 16, 12, 3); ctx.stroke(); rr(-8, -24, 16, 12, 3); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+function drawChute(o) {
+  const k = o.chute, gone = o.chuteGone;
+  if (k <= 0.01 || gone >= .99) return;
+  ctx.save(); ctx.globalAlpha = 1 - gone; ctx.translate(gone * 22, -gone * 70);
+  const cy = -116 - 26 * k, w = 5 + 30 * k, h = w * .62;
+  ctx.strokeStyle = 'rgba(244,236,223,.85)'; ctx.lineWidth = .7;
+  for (const [ax, bx] of [[-5, -w], [-3, -w * .45], [3, w * .45], [5, w]]) {
+    ctx.beginPath(); ctx.moveTo(ax, -103 + gone * 70); ctx.lineTo(bx, cy); ctx.stroke();
+  }
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(0, cy, w, h, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.clip();
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 ? COL.cream : COL.orange;
+    ctx.fillRect(-w + i * w / 3, cy - h - 1, w / 3 + .5, h + 2);
+  }
+  ctx.restore();
+  ctx.fillStyle = COL.orangeD; ctx.fillRect(-w, cy - .6, 2 * w, 1.2);
+  ctx.restore();
+}
+function drawUpper(o) {
+  if (o.legs > 0.01) {
+    for (const sd of [-1, 1]) {
+      const fx = sd * L(9, 18, o.legs), fy = L(-47, -38, o.legs);
+      ctx.strokeStyle = COL.metal; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sd * 8, -58); ctx.lineTo(fx, fy); ctx.stroke();
+      ctx.fillStyle = COL.metal; ctx.fillRect(fx - 3, fy - 1, 6, 2);
+    }
+  }
+  poly([-10, -60, -16, -50, -16, -46, -10, -50], COL.orange);
+  poly([10, -60, 16, -50, 16, -46, 10, -50], COL.orange);
+  poly([-4, -48, 4, -48, 6, -43, -6, -43], COL.metal);
+  ctx.fillStyle = COL.cream; ctx.fillRect(-10, -84.5, 20, 37);
+  ctx.fillStyle = COL.creamD; ctx.fillRect(5, -84.5, 5, 37);
+  ctx.fillStyle = COL.blue; ctx.fillRect(-10, -56, 20, 3.2);
+  ctx.fillStyle = COL.orange; ctx.beginPath(); ctx.moveTo(-10, -84);
+  ctx.bezierCurveTo(-10, -96, -6, -104, 0, -110); ctx.bezierCurveTo(6, -104, 10, -96, 10, -84);
+  ctx.closePath(); ctx.fill();
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = COL.orangeD; ctx.fillRect(4, -112, 8, 30);
+  ctx.restore();
+  ctx.fillStyle = '#b6512f'; ctx.fillRect(-10, -85.5, 20, 1.6);
+  circle(0, -70, 6.4, COL.ink); circle(0, -70, 4.8, COL.glass);
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, -70, 3.2, Math.PI * 1.05, Math.PI * 1.45); ctx.stroke();
+}
+function drawRocket(o) {
+  ctx.save();
+  ctx.translate(o.x, o.y); ctx.rotate(o.ang); ctx.scale(o.s, o.s); ctx.translate(0, o.pivot);
+  if (o.upper) drawChute(o);
+  if (o.booster && o.flame > 0) drawFlame(0, o.flame, 15);
+  if (o.upper && !o.booster && o.flameUp > 0) drawFlame(-43, o.flameUp, 10);
+  if (o.upper) drawUpper(o);
+  if (o.booster) drawBooster(o);
+  ctx.restore();
+}
+function rocketXform(S) {
+  const s = baseS() * S.rs, x = W * S.rx;
+  let y;
+  if (S.syF != null) y = S.syF * viewH;
+  else {
+    const padH = S.scene === 'earth' ? 7 * baseS() : 0;
+    y = gY() - padH - (S.ry - S.cam) * viewH - 60 * s;
+  }
+  return { x, y, s, ang: S.ang, pivot: 60 };
+}
+function toScreen(R, lx, ly) {
+  const px = lx * R.s, py = (ly + R.pivot) * R.s, c = Math.cos(R.ang), sn = Math.sin(R.ang);
+  return [R.x + px * c - py * sn, R.y + px * sn + py * c];
+}
+
+/* ───────────── planeetat ───────────── */
+function planetDisk(x, y, r, base, deco) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
+  ctx.fillStyle = base; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  if (deco) deco();
+  ctx.globalAlpha = .2; ctx.fillStyle = PAT.speck;
+  ctx.translate(x, y); ctx.fillRect(-r, -r, 2 * r, 2 * r); ctx.translate(-x, -y);
+  ctx.globalAlpha = 1;
+  const g = ctx.createRadialGradient(x - r * .35, y - r * .35, r * .15, x, y, r * 1.02);
+  g.addColorStop(0, 'rgba(255,255,255,.1)'); g.addColorStop(.65, 'rgba(18,22,56,0)'); g.addColorStop(1, 'rgba(18,22,56,.35)');
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  ctx.restore();
+}
+function blobs(x, y, r, seed, n, col, size = .22) {
+  const q = rng(seed); ctx.fillStyle = col;
+  for (let i = 0; i < n; i++) {
+    const cx = x + (q() * 2 - 1) * r * .8, cy = y + (q() * 2 - 1) * r * .8, br = r * size * (.6 + q() * .8);
+    ctx.beginPath();
+    for (let j = 0; j < 3; j++) {
+      const ox = cx + (q() - .5) * br, oy = cy + (q() - .5) * br * .7, rr2 = br * (.5 + q() * .5);
+      ctx.moveTo(ox + rr2, oy); ctx.arc(ox, oy, rr2, 0, 7);
+    }
+    ctx.fill();
+  }
+}
+function ring(x, y, rx, ry, rot, front, layers) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.lineCap = 'round';
+  for (const [sc, lw, col, dash] of layers) {
+    ctx.beginPath(); ctx.ellipse(0, 0, rx * sc, ry * sc, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
+    ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.setLineDash(dash || []); ctx.stroke();
+  }
+  ctx.setLineDash([]); ctx.restore();
+}
+function drawEarth(x, y, r) {
+  circle(x, y, r * 1.035, 'rgba(170,200,255,.22)');
+  planetDisk(x, y, r, '#7f98da', () => {
+    blobs(x, y, r, 11, 9, '#8fc2a6', .2);
+    ctx.strokeStyle = 'rgba(244,236,223,.55)'; ctx.lineCap = 'round'; ctx.lineWidth = r * .03;
+    const q = rng(5);
+    for (let i = 0; i < 12; i++) {
+      const cx = x + (q() * 2 - 1) * r, cy = y + (q() * 2 - 1) * r, rr2 = r * (.08 + q() * .14);
+      ctx.beginPath(); ctx.arc(cx, cy, rr2, q() * 3, q() * 3 + 1.6); ctx.stroke();
+    }
+  });
+}
+function drawMoon(x, y, r) {
+  planetDisk(x, y, r, '#b9c1ea', () => {
+    blobs(x, y, r, 3, 5, '#8e9ad6', .26);
+    const q = rng(9);
+    for (let i = 0; i < 7; i++) {
+      const cx = x + (q() * 2 - 1) * r * .7, cy = y + (q() * 2 - 1) * r * .7, cr = r * (.05 + q() * .07);
+      circle(cx, cy, cr, '#a3acdf');
+      ctx.strokeStyle = '#8590cc'; ctx.lineWidth = r * .015; ctx.beginPath(); ctx.arc(cx, cy, cr, 0, 7); ctx.stroke();
+    }
+  });
+}
+function drawSaturn(x, y, r) {
+  const rx = r * 1.9, ry = r * .46, rot = -.32;
+  const layers = [[1, r * .2, '#e98a60'], [.84, r * .045, '#b75236'], [1.11, r * .035, '#f4b08a']];
+  ring(x, y, rx, ry, rot, false, layers);
+  planetDisk(x, y, r, '#dc7650', () => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot * .5);
+    [[-.55, '#c96443'], [-.18, '#e99168'], [.2, '#c96443'], [.55, '#e99168']].forEach(([o, c]) => {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, o * r, r * 1.1, r * .075, 0, 0, 7); ctx.fill();
+    });
+    ctx.restore();
+  });
+  ring(x, y, rx, ry, rot, true, layers);
+}
+function drawUranus(x, y, r) {
+  const rx = r * 1.75, ry = r * .38, rot = -1.15;
+  const layers = [[1, r * .06, 'rgba(226,192,106,.5)'], [1, r * .085, '#ecca72', [r * .01, r * .07]], [1.12, r * .03, 'rgba(236,202,114,.7)', [r * .01, r * .05]]];
+  ring(x, y, rx, ry, rot, false, layers);
+  planetDisk(x, y, r, '#a9b3e3', () => {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot + Math.PI / 2);
+    [[-.4, '#96a2db'], [.1, '#bcc4ec'], [.5, '#96a2db']].forEach(([o, c]) => {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(o * r, 0, r * .09, r * 1.1, 0, 0, 7); ctx.fill();
+    });
+    ctx.restore();
+  });
+  ring(x, y, rx, ry, rot, true, layers);
+}
+function drawVenusPlanet(x, y, r) {
+  circle(x, y, r * 1.03, 'rgba(246,220,160,.25)');
+  planetDisk(x, y, r, '#f0cf92', () => {
+    ctx.lineCap = 'round';
+    for (let i = -5; i <= 5; i++) {
+      ctx.strokeStyle = i % 2 ? 'rgba(227,176,108,.75)' : 'rgba(247,226,181,.8)';
+      ctx.lineWidth = r * .08; ctx.beginPath();
+      for (let xx = -r; xx <= r; xx += r / 12) ctx.lineTo(x + xx, y + i * r * .19 + Math.sin(xx / r * 3 + i * 1.7) * r * .05);
+      ctx.stroke();
+    }
+  });
+}
+function bodies(S) {
+  const m = Math.min(W, viewH);
+  const sx = bx => W * (.5 + (bx - S.travel));
+  if (S.earthA > 0.01) {
+    const R = Math.min(Math.max(W, viewH) * .4, viewH * .7);
+    drawEarth(W * (.3 - S.travel * .8), viewH * .72 + R + (1 - S.earthA) * viewH * .7, R);
+  }
+  const dy = portrait() ? viewH * .3 : 0;
+  const list = [
+    [2.0, viewH * .3 + dy, m * .14, drawMoon],
+    [5.02, viewH * .36 + dy, m * .16, drawSaturn],
+    [8.0, viewH * .38 + dy, m * .14, drawUranus],
+  ];
+  for (const [bx, y, r, fn] of list) {
+    const x = sx(bx);
+    if (x > -r * 2.5 && x < W + r * 2.5) fn(x, y, r);
+  }
+  // Venus, joka kasvaa lähestyessä
+  const z = S.venusZoom, r0 = m * .26;
+  const r = r0 * (1 + 7 * z * z);
+  const x = L(sx(11.03), W * .5, z), y = L(viewH * .45 + dy * .6, viewH * .5 + r * .78, z);
+  if (x - r < W && x + r > 0) drawVenusPlanet(x, y, r);
+}
+
+/* ───────────── maisemat ───────────── */
+function drawSky(S) {
+  let top, mid, bot;
+  if (S.scene === 'venus') { top = '#a7553b'; mid = '#df9656'; bot = '#f4cd8a'; }
+  else {
+    const h = clamp(S.cam / 8), h2 = clamp(S.cam / 5);
+    top = mix('#46559a', '#151b3b', h); mid = mix('#9b8cc2', '#1a2045', h2); bot = mix('#f2b896', '#1d2449', h2);
+  }
+  const hz = clamp(gY() / H, .3, .95);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top); g.addColorStop(hz * .62, mid); g.addColorStop(hz, bot); g.addColorStop(1, bot);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+let starDrift = 0;
+function drawStars(S, alpha, vx, vy) {
+  if (alpha <= 0.01) return;
+  const offX = S.travel * W * .35 + starDrift, offY = S.cam * viewH * .1;
+  for (const s of STARS) {
+    const x = ((s.u * W - offX * s.par) % W + W) % W;
+    const y = ((s.v * H + offY * s.par) % H + H) % H;
+    const a = alpha * (.7 + .3 * Math.sin(now * 1.7 + s.tw));
+    const svx = vx * s.par, svy = vy * s.par;
+    if (Math.hypot(svx, svy) > 150) {
+      ctx.globalAlpha = a * .75; ctx.strokeStyle = s.col; ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1, s.big ? s.sz * U * .55 : s.sz * U * 1.6);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + svx * .07, y - svy * .07); ctx.stroke();
+    }
+    if (s.big) drawStar(x, y, s.sz * U * 1.1, s.rot, s.col, a);
+    else { ctx.globalAlpha = a; circle(x, y, Math.max(.8, s.sz * U), s.col); }
+  }
+  ctx.globalAlpha = 1;
+}
+function worldY(S, wy) { return gY() - (wy - S.cam) * viewH; }
+function drawClouds(S, front) {
+  const list = S.scene === 'venus' ? VENUS_CLOUDS : EARTH_CLOUDS;
+  const [col, shade] = S.scene === 'venus' ? ['#f7dca2', '#e0a865'] : ['#f4e6da', '#c4bede'];
+  for (const c of list) {
+    if (c.front !== front) continue;
+    const y = worldY(S, c.wy), w = c.w * U;
+    if (y < -w || y > H + w) continue;
+    const a = S.scene === 'venus' ? .9 : .9 * (1 - clamp((c.wy - 5) / 3));
+    drawCloud(c.u * W, y, w, col, shade, front ? a * .85 : a);
+  }
+}
+function hills(g, amp, base, f1, f2, ph, col) {
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, g + viewH);
+  for (let x = 0; x <= W + 20; x += 16) {
+    ctx.lineTo(x, g - viewH * (base + amp * Math.sin(x / W * f1 + ph) + amp * .5 * Math.sin(x / W * f2 + ph * 2)));
+  }
+  ctx.lineTo(W, g + viewH); ctx.closePath(); ctx.fill();
+}
+function drawEarthGround(S) {
+  const g = gY() + S.cam * viewH;
+  if (g - viewH * .25 > H) return;
+  const s = baseS(), X = W * .5, padTop = g - 7 * s;
+  hills(g, .03, .075, 6, 15, 1, '#3a4380');
+  hills(g, .02, .035, 9, 21, 3, '#2e3670');
+  ctx.fillStyle = '#262d5e'; ctx.fillRect(0, g, W, viewH * 2);
+  // tähtiä muistuttavia kukkia maassa
+  const q = rng(3);
+  for (let i = 0; i < 18; i++) drawStar(q() * W, g + (q() * .3 + .05) * viewH, U * (.5 + q() * .5), q(), '#f3dc9b', .35);
+
+  // huoltotorni oikealla
+  const tx1 = X + 26 * s, tx2 = X + 35 * s, tTop = padTop - 118 * s;
+  ctx.strokeStyle = COL.tower; ctx.lineWidth = 1.7 * s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(tx1, padTop); ctx.lineTo(tx1, tTop); ctx.moveTo(tx2, padTop); ctx.lineTo(tx2, tTop); ctx.stroke();
+  ctx.lineWidth = .9 * s; ctx.beginPath();
+  for (let yy = padTop, i = 0; yy > tTop + 4 * s; yy -= 9 * s, i++) {
+    ctx.moveTo(i % 2 ? tx1 : tx2, yy); ctx.lineTo(i % 2 ? tx2 : tx1, yy - 9 * s);
+  }
+  ctx.stroke();
+  ctx.fillStyle = COL.tower; ctx.fillRect(tx1 - 1.5 * s, tTop - 3 * s, tx2 - tx1 + 3 * s, 3 * s);
+  const blink = (Math.sin(now * 3) > .2) ? 1 : .35;
+  circle((tx1 + tx2) / 2, tTop - 5 * s, 1.8 * s, `rgba(255,170,110,${blink})`);
+  // sillat
+  const armK = 1 - S.arm, armY = padTop - 70 * s;
+  if (armK > .01) {
+    const len = (tx1 - (X + 10 * s)) * armK;
+    ctx.fillStyle = COL.tower; ctx.fillRect(tx1 - len, armY - 2 * s, len, 4 * s);
+    ctx.fillStyle = '#a9502f'; ctx.fillRect(tx1 - len, armY - 4 * s, Math.min(len, 6 * s), 8 * s);
+    ctx.strokeStyle = '#9aa0cc'; ctx.lineWidth = 1.2 * s; ctx.beginPath();
+    const hy = padTop - 30 * s; ctx.moveTo(tx1, hy - 6 * s);
+    ctx.quadraticCurveTo(L(tx1, X + 11 * s, armK * .6), hy + 4 * s, L(tx1, X + 11 * s, armK), hy); ctx.stroke();
+  }
+  // laukaisualusta
+  ctx.fillStyle = '#7f86b8'; ctx.fillRect(X - 38 * s, padTop, 76 * s, 7 * s);
+  ctx.fillStyle = '#6a70a3'; ctx.fillRect(X - 38 * s, padTop + 5 * s, 76 * s, 2 * s);
+  ctx.fillStyle = '#a0a6d4'; ctx.fillRect(X - 38 * s, padTop, 76 * s, 1.3 * s);
+  ctx.fillStyle = '#1e2449'; ctx.fillRect(X - 9 * s, padTop + 1.3 * s, 18 * s, 5.7 * s);
+  // kiinnittimet
+  for (const sd of [-1, 1]) {
+    const px = X + sd * 17 * s;
+    const a = -sd * (Math.PI * .72) + sd * S.clamps * 1.1;
+    ctx.save(); ctx.translate(px, padTop); ctx.rotate(a);
+    ctx.fillStyle = COL.orange; rr(-1.4 * s, -1.4 * s, 9 * s, 2.8 * s, 1.4 * s); ctx.fill();
+    ctx.restore();
+    circle(px, padTop, 1.8 * s, COL.metal);
+  }
+}
+function drawVenusGround(S) {
+  const g = gY() + S.cam * viewH;
+  if (g - viewH * .3 > H) return;
+  // tulivuoret
+  ctx.fillStyle = '#c47a4e';
+  for (const [cx, w, h] of [[.15, .35, .2], [.62, .5, .26], [.95, .3, .16]]) {
+    ctx.beginPath(); ctx.moveTo(W * (cx - w / 2), g); ctx.lineTo(W * (cx - w * .08), g - viewH * h);
+    ctx.quadraticCurveTo(W * cx, g - viewH * h * 1.05, W * (cx + w * .08), g - viewH * h);
+    ctx.lineTo(W * (cx + w / 2), g); ctx.closePath(); ctx.fill();
+  }
+  hills(g, .015, .04, 7, 17, 2, '#a35837');
+  ctx.fillStyle = '#8a4630'; ctx.fillRect(0, g, W, viewH * 2);
+  const q = rng(21);
+  for (let i = 0; i < 22; i++) {
+    const x = q() * W, y = g + (q() * .35 + .02) * viewH, w = U * (1 + q() * 3);
+    ctx.fillStyle = q() < .5 ? '#6f3726' : '#9c5639';
+    ctx.beginPath(); ctx.ellipse(x, y, w, w * .45, 0, Math.PI, Math.PI * 2); ctx.fill();
+  }
+}
+
+/* ───────────── hiukkaset ───────────── */
+let parts = [];
+function spawn(S, x, y, vx, vy, r, grow, life, kind) {
+  if (parts.length > 450) return;
+  parts.push({ wx: S.travel + x / W, wy: S.cam + (gY() - y) / viewH, vx, vy, r, grow, life, age: 0, kind });
+}
+function updateParts(S, dt) {
+  for (const p of parts) {
+    p.age += dt; p.wx += p.vx * dt / W; p.wy -= p.vy * dt / viewH; p.r += p.grow * dt;
+    p.vx *= Math.pow(.35, dt); p.vy *= Math.pow(.5, dt);
+  }
+  parts = parts.filter(p => p.age < p.life);
+}
+function drawParts(S) {
+  const venus = S.scene === 'venus';
+  for (const p of parts) {
+    const x = (p.wx - S.travel) * W, y = worldY(S, p.wy), k = p.age / p.life;
+    if (p.kind === 'spark') {
+      ctx.globalAlpha = 1 - k; circle(x, y, p.r, k < .3 ? '#fbe0a0' : COL.gold);
+    } else if (p.kind === 'star') {
+      drawStar(x, y, p.r, p.age * 3, COL.gold, 1 - k);
+    } else {
+      const a = (p.kind === 'vapor' ? .55 : .85) * Math.pow(1 - k, 1.2);
+      ctx.globalAlpha = a;
+      circle(x + p.r * .12, y + p.r * .15, p.r, venus ? '#d9a56a' : '#bdb6d8');
+      circle(x, y, p.r, venus ? '#f2d3a0' : '#efe6da');
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function emitters(S, R, dt) {
+  const s = R.s, n = dt * 60;
+  const dir = [-Math.sin(S.ang), Math.cos(S.ang)];
+  if (S.booster && S.flame > .05 && S.scene === 'earth') {
+    const [nx, ny] = toScreen(R, 0, 4);
+    if (S.ry < .03) {
+      const padTop = gY() + S.cam * viewH - 7 * baseS();
+      for (let i = 0; i < 2 * n; i++) {
+        const sd = Math.random() < .5 ? -1 : 1;
+        spawn(S, nx + sd * Math.random() * 8 * s, padTop - Math.random() * 3 * s, sd * (80 + Math.random() * 260) * U * .1 * S.flame * 3,
+          -(10 + Math.random() * 40), (3 + Math.random() * 4) * s, 9 * s, 2 + Math.random() * 1.5, 'smoke');
+      }
+    } else if (S.cam < 10) {
+      for (let i = 0; i < 2 * n; i++)
+        spawn(S, nx + (Math.random() - .5) * 8 * s, ny + Math.random() * 20 * s, (Math.random() - .5) * 30, 0,
+          (3 + Math.random() * 3) * s, 7 * s, 2.5 + Math.random(), 'smoke');
+    }
+  }
+  if (!S.booster && S.flameUp > .05) {
+    const [nx, ny] = toScreen(R, 0, -38);
+    const space = S.scene === 'earth';
+    for (let i = 0; i < 1.5 * n; i++) {
+      if (space) spawn(S, nx, ny, dir[0] * 260 * U * .1 * 2 + (Math.random() - .5) * 60, dir[1] * 260 * U * .1 * 2 + (Math.random() - .5) * 60,
+        U * (.3 + Math.random() * .4), 0, .5 + Math.random() * .4, 'spark');
+      else spawn(S, nx + (Math.random() - .5) * 6 * s, ny + Math.random() * 10 * s, (Math.random() - .5) * 40, 20,
+        (2 + Math.random() * 2) * s, 6 * s, 1.5, 'smoke');
+    }
+  }
+  if (S.vent && Math.random() < .25 * n) {
+    const sd = Math.random() < .5 ? -1 : 1;
+    const [vx, vy] = toScreen(R, sd * 11, -33);
+    spawn(S, vx, vy, sd * (20 + Math.random() * 30), -12, 1.5 * s, 5 * s, 1.6, 'vapor');
+  }
+}
+
+/* ───────────── kuvituksen päällykset ───────────── */
+function arrow(x, y1, y2, col, w) {
+  const dir = Math.sign(y2 - y1), hs = w * 2.6;
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2 - dir * hs * .6); ctx.stroke();
+  poly([x - hs, y2 - dir * hs, x + hs, y2 - dir * hs, x, y2], col);
+}
+function drawArrows(S, R) {
+  if (S.arrows <= .01) return;
+  const px = labelPx(), ax = R.x - 30 * R.s, bob = Math.sin(now * 4) * R.s * 2, w = Math.max(3, U * 1.2);
+  ctx.globalAlpha = S.arrows;
+  const [, upA] = toScreen(R, 0, -64), [, upB] = toScreen(R, 0, -104);
+  const [, dnA] = toScreen(R, 0, -36), [, dnB] = toScreen(R, 0, 4);
+  arrow(ax, upA, upB - bob, COL.gold, w);
+  arrow(ax, dnA, dnB + bob, COL.salmon, w);
+  pill('Raketti ylös', ax - w * 3, (upA + upB) / 2, { align: 'right', px, fg: COL.gold });
+  pill('Kaasu alas', ax - w * 3, (dnA + dnB) / 2, { align: 'right', px, fg: '#ffc2a6' });
+  ctx.globalAlpha = 1;
+}
+function drawXrayLabels(S, R) {
+  if (S.xray <= .01) return;
+  const px = labelPx(), x = R.x - 24 * R.s;
+  ctx.globalAlpha = S.xray;
+  const [ox, oy] = toScreen(R, -8, -32), [fx, fy] = toScreen(R, -8, -18);
+  ctx.strokeStyle = 'rgba(244,236,223,.7)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(x, oy); ctx.moveTo(fx, fy); ctx.lineTo(x, fy); ctx.stroke();
+  pill('Happi', x, oy, { align: 'right', px, bg: '#5c78c4' });
+  pill('Polttoaine', x, fy, { align: 'right', px, bg: '#c8663f' });
+  ctx.globalAlpha = 1;
+}
+function drawCountdown(S) {
+  if (S.cd == null) return;
+  const k = S.cdk, sc = 1 + .5 * (1 - easeOut(clamp(k * 3))), a = 1 - sg(k, .7, 1) * .7;
+  const size = clamp(viewH * .2, 60, 170);
+  const x = Math.max(W * .2, W * .5 - 48 * baseS()), y = viewH * .42;
+  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.globalAlpha = a;
+  ctx.font = `600 ${size}px Fredoka, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = size * .09; ctx.strokeStyle = COL.navy; ctx.lineJoin = 'round';
+  ctx.strokeText(String(S.cd), 0, 0); ctx.fillStyle = COL.gold; ctx.fillText(String(S.cd), 0, 0);
+  ctx.restore();
+}
+function drawCelebrate(S, R) {
+  if (S.celebrate <= .01) return;
+  const [cx, cy] = toScreen(R, 0, -76);
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * Math.PI * 2 + now * .35, rad = (48 + 6 * Math.sin(now * 2 + i)) * R.s * S.celebrate;
+    drawStar(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * .8, U * (1.4 + .5 * Math.sin(now * 3 + i)), now + i, i % 3 ? COL.gold : COL.salmon, S.celebrate);
+  }
+}
+
+/* ───────────── raketin osat (napautettavat) ───────────── */
+const HOTS = [
+  { id: 'nose', lx: 0, ly: -98, name: 'Kärki', text: 'Kärki on pyöreä ja suippo, jotta ilma virtaa sen ohi helposti, kun raketti kiitää ylöspäin.' },
+  { id: 'win', lx: 0, ly: -70, name: 'Ikkuna', text: 'Ikkunan takana on hytti. Siellä astronautit istuvat turvavöissä koko matkan ajan.' },
+  { id: 'stage', lx: -11, ly: -47, name: 'Vaiheet', text: 'Raketti on kahdessa osassa eli vaiheessa. Iso alaosa irrotetaan, kun sen polttoaine loppuu.' },
+  { id: 'tank', lx: 0, ly: -28, name: 'Tankit', text: 'Rungossa on isot tankit. Toisessa on polttoainetta ja toisessa happea.' },
+  { id: 'fin', lx: -17, ly: -9, name: 'Evät', text: 'Evät auttavat rakettia pysymään suorassa ilmassa – vähän niin kuin nuolen sulat.' },
+  { id: 'eng', lx: 0, ly: -2, name: 'Moottori', text: 'Moottori polttaa polttoainetta ja happea. Syntyy kuumaa kaasua, joka suihkuaa ulos suuttimesta.' },
+];
+let hotRects = [], info = null;
+function drawHotspots(S, R) {
+  hotRects = [];
+  if (S.hot <= .01) return;
+  const px = labelPx(), lx = R.x - 28 * R.s, gap = px * 2.1;
+  const items = HOTS.map(h => { const [sx, sy] = toScreen(R, h.lx, h.ly); return { ...h, sx, sy }; }).sort((a, b) => a.sy - b.sy);
+  let last = -1e9;
+  for (const it of items) { it.y2 = Math.max(it.sy, last + gap); last = it.y2; }
+  ctx.globalAlpha = S.hot;
+  for (const it of items) {
+    const sel = info === it.id, pulse = (now * .9 + it.sy * .003) % 1;
+    ctx.strokeStyle = 'rgba(243,220,155,.75)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(it.sx, it.sy); ctx.lineTo(lx + 2, it.y2); ctx.stroke();
+    ctx.strokeStyle = `rgba(243,220,155,${.8 * (1 - pulse)})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(it.sx, it.sy, px * (.45 + .9 * pulse), 0, 7); ctx.stroke();
+    circle(it.sx, it.sy, px * .38, sel ? COL.orange : COL.gold);
+    const rect = pill(it.name, lx, it.y2, { align: 'right', px, bg: sel ? COL.orange : 'rgba(19,24,52,.9)', border: 'rgba(243,220,155,.5)' });
+    hotRects.push({ id: it.id, rect, sx: it.sx, sy: it.sy });
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ───────────── äänet ───────────── */
+let AC = null, rumbleGain = null, muted = false, skipping = false;
+function initAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { last = (last + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+    const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 340;
+    rumbleGain = AC.createGain(); rumbleGain.gain.value = 0;
+    src.connect(lp).connect(rumbleGain).connect(AC.destination); src.start();
+  } catch (e) { AC = null; }
+}
+function beep(f, d = .14, type = 'sine', vol = .16, delay = 0) {
+  if (!AC || muted || skipping) return;
+  const t0 = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + d);
+  o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + d + .02);
+}
+function noiseBurst(dur = .35, freq = 1200, vol = .3) {
+  if (!AC || muted || skipping) return;
+  const len = Math.floor(AC.sampleRate * dur), buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = freq;
+  const g = AC.createGain(); g.gain.value = vol;
+  src.connect(lp).connect(g).connect(AC.destination); src.start();
+}
+
+/* ───────────── vaiheet ───────────── */
+function initialState() {
+  return {
+    scene: 'earth', cam: 0, ry: 0, rx: .5, syF: null, ang: 0, rs: 1,
+    flame: 0, flameUp: 0, booster: true, bst: null,
+    fuel: 0, ox: 0, xray: 0, vent: 0, arm: 0, clamps: 0, arrows: 0, cd: null, cdk: 0, hot: 0, shake: 0,
+    travel: 0, earthA: 0, venusZoom: 0, fade: 0, legs: 0, chute: 0, chuteGone: 0, celebrate: 0,
+  };
+}
+const spaceRs = () => clamp(W / (viewH * 1.35), .5, .8);
+const ASCENT = 13;
+
+const steps = [
+  {
+    title: 'Raketti lähtöalustalla',
+    text: 'Tässä on meidän rakettimme! Se seisoo lähtöalustalla valmiina matkaan. Napauta raketin osia, niin näet, mitä ne tekevät.',
+    fact: 'Isoimmat raketit ovat korkeampia kuin 30-kerroksinen talo.',
+    btn: 'Seuraava ▶', dur: 1.2,
+    update(S, t) { S.hot = sg(t, .2, 1.2); },
+  },
+  {
+    title: 'Tankit täyteen',
+    text: 'Raketin tankkeihin pumpataan polttoainetta ja happea. Happea tarvitaan, koska ilman sitä mikään ei pala – eikä avaruudessa ole ilmaa, josta happea saisi.',
+    fact: 'Happi on niin kylmää, että se on nestettä. Siksi raketista tupruaa höyryä.',
+    btn: 'Seuraava ▶', dur: 5,
+    update(S, t) {
+      S.hot = 0; S.xray = sg(t, 0, .8);
+      S.ox = ease(sg(t, .8, 4.6)); S.fuel = ease(sg(t, 1, 4.8)); S.vent = t > 1.5 ? 1 : 0;
+    },
+  },
+  {
+    title: 'Lähtölaskenta',
+    text: 'Huoltotorni vetää sillan pois, ja kaikki tarkistetaan vielä kerran. Sitten lasketaan: viisi, neljä, kolme, kaksi, yksi…',
+    fact: 'Oikea lähtölaskenta alkaa jo monta tuntia ennen lähtöä.',
+    btn: 'Käynnistä moottori! 🔥', dur: 6.2,
+    update(S, t) {
+      S.xray = 1 - sg(t, 0, .8); S.arm = ease(sg(t, .3, 2.2));
+      if (t >= 1 && t < 6) { S.cd = 5 - Math.floor(t - 1); S.cdk = (t - 1) % 1; } else S.cd = null;
+    },
+    ev: [[1, () => beep(660)], [2, () => beep(660)], [3, () => beep(660)], [4, () => beep(660)], [5, () => beep(990, .3)]],
+  },
+  {
+    title: 'Moottori käynnistyy',
+    text: 'Moottori polttaa polttoainetta ja happea. Syntyy tosi kuumaa kaasua, joka suihkuaa kovaa alaspäin – ja samalla se työntää rakettia ylöspäin! Kiinnittimet pitävät raketin vielä paikallaan.',
+    fact: 'Sama juttu tapahtuu, kun päästät ilmapallon irti: ilma suihkuaa taakse ja pallo sinkoaa eteenpäin.',
+    btn: 'Lähtö! 🚀', dur: 3.4,
+    update(S, t) {
+      S.vent = 0; S.flame = ease(sg(t, 0, 1.6)); S.shake = S.flame * .6; S.arrows = sg(t, 1.8, 2.6);
+    },
+  },
+  {
+    title: 'Nousu taivaalle',
+    text: 'Kiinnittimet aukeavat ja raketti nousee! Mitä ylemmäs mennään, sitä ohuemmaksi ilma käy ja sitä tummemmaksi taivas muuttuu.',
+    fact: 'Raketti kiihdyttää koko ajan kovempaa vauhtia. Avaruuteen pääsee alle kymmenessä minuutissa.',
+    btn: 'Seuraava ▶', dur: 8,
+    update(S, t) {
+      S.flame = 1; S.clamps = sg(t, 0, .5); S.arrows = 1 - sg(t, 0, .4);
+      const a = ASCENT * Math.pow(sg(t, .2, 8), 2.1);
+      S.ry = a; S.cam = Math.max(0, a - .12); S.shake = .6 * (1 - sg(t, 0, 4));
+    },
+    ev: [[.1, () => noiseBurst(.25, 500, .25)]],
+  },
+  {
+    title: 'Vaiheen irrotus',
+    text: 'Alaosan polttoaine on käytetty. Tyhjä vaihe irrotetaan, ja se putoaa takaisin alas. Nyt raketti on paljon kevyempi, ja yläosan oma moottori jatkaa matkaa.',
+    fact: 'Joidenkin rakettien alaosa lentää takaisin ja laskeutuu, jotta sitä voidaan käyttää uudestaan.',
+    btn: 'Seuraava ▶', dur: 5,
+    update(S, t, S0) {
+      const climb = 1.4 * t / 5;
+      S.ry = S0.ry + climb; S.cam = S0.cam + climb; S.shake = 0;
+      S.flame = 1 - sg(t, .1, .5);
+      if (t >= .8) {
+        const d = t - .8;
+        S.booster = false;
+        S.bst = t < 4.6 ? { wy: S0.ry + 1.4 * .8 / 5 - .03 * d - .1 * d * d, dx: -.03 * d, ang: -.28 * d * d, a: 1 - sg(t, 3, 4.5) } : null;
+      }
+      S.flameUp = ease(sg(t, 1.6, 2.2));
+    },
+    ev: [[.8, () => {
+      noiseBurst(.4, 1600, .35);
+      const R = rocketXform(S), [jx, jy] = toScreen(R, 0, -46);
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 160;
+        spawn(S, jx, jy, Math.cos(a) * v, Math.sin(a) * v, U * (.3 + Math.random() * .5), 0, .8 + Math.random() * .5, 'spark');
+      }
+    }]],
+  },
+  {
+    title: 'Avaruudessa!',
+    text: 'Nyt ollaan avaruudessa. Täällä ei ole ilmaa, joka jarruttaisi, joten moottorin voi sammuttaa – raketti liitää eteenpäin omalla vauhdillaan. Tuolla alhaalla näkyy Maa.',
+    fact: 'Avaruudessa on aivan hiljaista, koska ääni tarvitsee ilmaa kulkeakseen. Astronautit leijuvat hytissä painottomina.',
+    btn: 'Kohti Kuuta ▶', dur: 5,
+    update(S, t, S0) {
+      const k = ease(sg(t, .3, 3));
+      const y0 = rocketXform(S0).y / viewH;
+      S.syF = L(y0, portrait() ? .3 : .42, k); S.rx = L(.5, .3, k); S.ang = L(0, Math.PI / 2, k); S.rs = L(1, spaceRs(), k);
+      S.flameUp = 1 - sg(t, 3, 3.5); S.earthA = ease(sg(t, .6, 3.6)); S.travel = .25 * ease(sg(t, 1.5, 5));
+    },
+  },
+  {
+    title: 'Kuu',
+    text: 'Ohitamme Kuun. Se kiertää Maata, ja sen pinnalla on kuoppia eli kraattereita. Ihmiset ovat käyneet Kuussa – sinne pääsee raketilla noin kolmessa päivässä.',
+    fact: 'Kuussa ei ole ilmaa eikä tuulta, joten astronauttien jalanjäljet ovat yhä tallella.',
+    btn: 'Pikakelaus ⏩', dur: 4.5,
+    update(S, t, S0) { S.rs = spaceRs(); S.travel = L(S0.travel, 1.8, ease(sg(t, 0, 4.5))); },
+  },
+  {
+    title: 'Saturnus',
+    text: 'Pikakelaus! Tämä renkaallinen planeetta on Saturnus. Sen renkaat ovat jäästä ja kivenmurikoista.',
+    fact: 'Oikeasti matka Saturnukseen kestää vuosia, ja se on paljon kauempana kuin Venus. Tämä on avaruuden kiertoajelu!',
+    btn: 'Seuraava planeetta ⏩', dur: 5,
+    update(S, t, S0) { S.rs = spaceRs(); S.travel = L(S0.travel, 4.8, ease(sg(t, 0, 5))); },
+  },
+  {
+    title: 'Uranus',
+    text: 'Tämä sinertävä planeetta on Uranus. Sekin on jättiläisplaneetta, jolla on ohuet renkaat.',
+    fact: 'Uranus pyörii kyljellään – siksi sen renkaat ovat melkein pystyssä.',
+    btn: 'Kohti Venusta ▶', dur: 5,
+    update(S, t, S0) { S.rs = spaceRs(); S.travel = L(S0.travel, 7.8, ease(sg(t, 0, 5))); },
+  },
+  {
+    title: 'Kohti Venusta',
+    text: 'Tuolla on Venus, matkan määränpää! Avaruudessa jarrutetaan kääntämällä raketti ympäri ja käynnistämällä moottori. Nyt kaasu työntää rakettia taaksepäin, ja vauhti hidastuu.',
+    fact: 'Venus on Maan naapuri ja taivaan kirkkain planeetta. Sen voi nähdä aamulla tai illalla kirkkaana tähtenä.',
+    btn: 'Laskeudu ▼', dur: 7,
+    update(S, t, S0) {
+      S.rs = spaceRs();
+      S.travel = L(S0.travel, 10.75, ease(sg(t, 0, 7)));
+      S.ang = L(Math.PI / 2, -Math.PI / 2, ease(sg(t, .8, 3)));
+      S.flameUp = sg(t, 3, 3.4) * (1 - sg(t, 6.2, 6.8));
+    },
+  },
+  {
+    title: 'Laskeutuminen',
+    text: 'Venuksella on tosi paksu ilmakehä. Laskuvarjo hidastaa vauhtia, ja aivan lopuksi laskeutumisjalat aukeavat ja moottori jarruttaa pehmeään laskeutumiseen.',
+    fact: 'Venuksen pilvet ovat niin paksuja, ettei sen pintaa näe avaruudesta lainkaan.',
+    btn: 'Seuraava ▶', dur: 10.5,
+    update(S, t, S0) {
+      S.flameUp = 0;
+      if (t < 1.8) {
+        const z = Math.pow(sg(t, 0, 1.8), 2);
+        S.venusZoom = z; S.rx = L(S0.rx, .55, z); S.syF = L(S0.syF, .56, z); S.rs = L(S0.rs, S0.rs * .3, z);
+        S.fade = sg(t, 1.1, 1.8);
+        return;
+      }
+      S.scene = 'venus'; S.syF = null; S.rx = .5; S.rs = .75; S.ang = 0; S.booster = false; S.bst = null;
+      S.venusZoom = 1; S.earthA = 0; S.fade = 1 - sg(t, 1.8, 2.6);
+      const p = sg(t, 2, 10.2), land = -38 * baseS() * .75 / viewH;
+      S.ry = L(3.2, land, 1 - Math.pow(1 - p, 2.2));
+      S.cam = Math.max(0, S.ry - .05);
+      S.chute = ease(sg(t, 2.2, 3));
+      S.chuteGone = ease(sg(p, .62, .82));
+      S.legs = ease(sg(p, .6, .8));
+      S.flameUp = sg(p, .76, .8) * (1 - sg(p, .97, 1)) * .8;
+    },
+    ev: [[10.2, () => {
+      noiseBurst(.5, 300, .5);
+      const R = rocketXform(S), g = gY() + S.cam * viewH;
+      for (let i = 0; i < 18; i++) {
+        const sd = i % 2 ? 1 : -1;
+        spawn(S, R.x + sd * Math.random() * 14 * R.s, g - Math.random() * 3 * R.s, sd * (60 + Math.random() * 220), -(5 + Math.random() * 25),
+          (2.5 + Math.random() * 3) * R.s, 6 * R.s, 1.8 + Math.random(), 'smoke');
+      }
+    }]],
+  },
+  {
+    title: 'Perillä Venuksessa!',
+    text: 'Laskeutuminen onnistui! Venus on aurinkokunnan kuumin planeetta: pinnalla on yli 400 astetta lämmintä, ja taivas on täynnä paksuja keltaisia pilviä.',
+    fact: 'Pisimpään kestänyt oikea Venus-luotain toimi kuumalla pinnalla noin kaksi tuntia.',
+    btn: 'Uusi matka ↺', dur: 3,
+    update(S, t) { S.celebrate = ease(sg(t, 0, 1.5)); S.flameUp = 0; },
+    ev: [[0, () => { [523, 659, 784, 1047].forEach((f, i) => beep(f, .35, 'triangle', .14, i * .13)); }]],
+  },
+];
+
+/* ───────────── tila ja navigointi ───────────── */
+let cur = 0, t = 0, S0s = [initialState()], S = initialState(), fired = new Set();
+let lastTravel = null, lastCam = null, lastScene = 'earth';
+
+function computeState(i, tt) {
+  const st = { ...S0s[i] };
+  steps[i].update(st, tt, S0s[i]);
+  return st;
+}
+const $ = id => document.getElementById(id);
+const dotsEl = $('dots');
+steps.forEach(() => { const d = document.createElement('div'); d.className = 'dot'; dotsEl.appendChild(d); });
+
+function setInfo(id) {
+  info = id;
+  const h = HOTS.find(x => x.id === id), el = $('info');
+  if (h) { el.innerHTML = `<b>${h.name}:</b> ${h.text}`; el.classList.add('show'); }
+  else { el.textContent = ''; el.classList.remove('show'); }
+}
+let uiBusy = null;
+function refreshUI() {
+  const st = steps[cur];
+  $('title').textContent = st.title;
+  $('text').textContent = st.text;
+  $('fact').innerHTML = `<b>Tiesitkö?</b> ${st.fact}`;
+  $('back').disabled = cur === 0;
+  [...dotsEl.children].forEach((d, i) => d.className = 'dot' + (i < cur ? ' done' : i === cur ? ' on' : ''));
+  uiBusy = null;
+}
+function refreshButton() {
+  const busy = t < steps[cur].dur;
+  if (busy === uiBusy) return;
+  uiBusy = busy;
+  const b = $('next');
+  b.classList.toggle('busy', busy);
+  b.textContent = busy ? '⏩ Kelaa' : steps[cur].btn;
+}
+function go(i) {
+  cur = i; t = 0; fired = new Set(); setInfo(null); lastTravel = null; lastCam = null;
+  refreshUI(); measure();
+}
+function next() {
+  initAudio();
+  const st = steps[cur];
+  if (t < st.dur) { t = st.dur; skipping = true; return; }
+  if (cur === steps.length - 1) { S0s = [initialState()]; parts = []; go(0); return; }
+  S0s[cur + 1] = computeState(cur, st.dur);
+  go(cur + 1);
+}
+function back() {
+  initAudio();
+  if (cur === 0) return;
+  parts = []; go(cur - 1);
+}
+$('next').addEventListener('click', next);
+$('back').addEventListener('click', back);
+$('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; initAudio(); });
+$('fs').addEventListener('click', toggleFs);
+function toggleFs() {
+  const d = document, el = d.documentElement;
+  if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+}
+addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); next(); }
+  else if (e.key === 'ArrowLeft') back();
+  else if (e.key === 'f' || e.key === 'F') toggleFs();
+  else if (e.key === 'm' || e.key === 'M') $('mute').click();
+});
+cv.addEventListener('pointerdown', e => {
+  initAudio();
+  let best = null, bd = 1e9;
+  for (const h of hotRects) {
+    const r = h.rect;
+    if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { best = h; break; }
+    const d = Math.hypot(e.clientX - h.sx, e.clientY - h.sy);
+    if (d < bd && d < 40) { bd = d; best = h; }
+  }
+  if (best) { setInfo(best.id); beep(740, .09, 'triangle', .12); }
+});
+
+/* ───────────── pääsilmukka ───────────── */
+let prev = performance.now();
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (ts - prev) / 1000); prev = ts; now = ts / 1000;
+  if (W !== innerWidth || H !== innerHeight) resize();
+  if (W < 10 || H < 10) return;
+  const st = steps[cur];
+  if (t < st.dur) t = Math.min(st.dur, t + dt);
+  S = computeState(cur, t);
+  if (S.scene !== lastScene) { parts = []; lastScene = S.scene; }
+  for (const [et, fn] of st.ev || []) if (t >= et && !fired.has(et)) { fired.add(et); fn(); }
+  skipping = false;
+  refreshButton();
+
+  let vT = 0, vC = 0;
+  if (lastTravel != null && dt > 0) { vT = (S.travel - lastTravel) / dt; vC = (S.cam - lastCam) / dt; }
+  lastTravel = S.travel; lastCam = S.cam;
+  const inSpace = S.scene === 'earth' && S.cam > 8;
+  if (inSpace) starDrift += dt * U * 1.2;
+
+  const R = rocketXform(S);
+  if (S.scene === 'venus' && S.chute > 0 && S.chuteGone < 1) R.ang = .05 * Math.sin(now * 1.4) * S.chute * (1 - S.chuteGone);
+  emitters(S, R, dt);
+  updateParts(S, dt);
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawSky(S);
+  const shk = S.shake * U * .5;
+  ctx.save();
+  if (shk > 0) ctx.translate((Math.random() - .5) * shk, (Math.random() - .5) * shk);
+  if (S.scene === 'earth') {
+    drawStars(S, L(.3, 1, sg(S.cam, .5, 5)), vT * W * .35, vC * viewH * .1);
+    bodies(S);
+    drawClouds(S, false);
+    drawEarthGround(S);
+  } else {
+    drawClouds(S, false);
+    drawVenusGround(S);
+  }
+  drawParts(S);
+  if (S.bst) {
+    const s = baseS(), padH = 7 * s;
+    const by = gY() - padH - (S.bst.wy - S.cam) * viewH;
+    ctx.globalAlpha = S.bst.a;
+    drawRocket({ x: W * (S.rx + S.bst.dx), y: by - 25 * s, s, ang: S.bst.ang, pivot: 25, booster: true, upper: false, flame: 0, xray: 0 });
+    ctx.globalAlpha = 1;
+  }
+  drawRocket({ ...R, booster: S.booster, upper: true, flame: S.flame, flameUp: S.flameUp, xray: S.xray, fuel: S.fuel, ox: S.ox, legs: S.legs, chute: S.chute, chuteGone: S.chuteGone });
+  drawClouds(S, true);
+  ctx.restore();
+
+  drawXrayLabels(S, R);
+  drawArrows(S, R);
+  drawHotspots(S, R);
+  drawCountdown(S);
+  drawCelebrate(S, R);
+  if (S.fade > 0) { ctx.globalAlpha = S.fade; ctx.fillStyle = '#f3cf8a'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  ctx.globalAlpha = .07; ctx.fillStyle = PAT.fabric; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+
+  if (rumbleGain && AC) {
+    const airy = S.scene === 'venus' ? 1 : 1 - clamp((S.cam - 5) / 4);
+    const target = muted ? 0 : (S.flame * .55 + S.flameUp * .3) * airy;
+    rumbleGain.gain.setTargetAtTime(target, AC.currentTime, .08);
+  }
+}
+
+resize();
+refreshUI();
+requestAnimationFrame(ts => { prev = ts; requestAnimationFrame(frame); });
+</script>
+</body>
+</html>
