@@ -93,9 +93,9 @@
     },
     "rakettimatka.html": {
       "last_commit": {
-        "hash": "d488f503a2be6fbaef3b4758a610104b4f95d280",
-        "date": "2026-12-02T08:08:40+02:00",
-        "message": "Cache Rakettimatka\u2019s sky and paper outside the animation canvas"
+        "hash": "c29af8c9ff0163e4837fea171c8a1928722a15f2",
+        "date": "2026-12-02T08:26:59+02:00",
+        "message": "Tell the rocket journey in print and keep planet surfaces stable"
       }
     },
     "rushhour.html": {
