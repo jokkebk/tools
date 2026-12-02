@@ -93,9 +93,9 @@
     },
     "rakettimatka.html": {
       "last_commit": {
-        "hash": "a95277d0576a72f3f2680c4501b0223b7a56440b",
-        "date": "2026-12-02T08:05:24+02:00",
-        "message": "Illustrate and narrate the one-button Finnish rocket journey"
+        "hash": "d488f503a2be6fbaef3b4758a610104b4f95d280",
+        "date": "2026-12-02T08:08:40+02:00",
+        "message": "Cache Rakettimatka\u2019s sky and paper outside the animation canvas"
       }
     },
     "rushhour.html": {

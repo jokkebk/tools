@@ -29,10 +29,10 @@
 
 A Finnish picture-book space journey for toddlers, with a waving astronaut, a hare on the launchpad and a little rover waiting on Venus. Count down aloud, lift off through rolling smoke and tap the Moon, ringed planets and hidden objects for sounds and surprises. One large button turns the page, and the illustrations, Finnish voice and sound effects all work offline.
 
-> last updated: 2026-12-02 08:05:24
-> Illustrate and narrate the one-button Finnish rocket journey
+> last updated: 2026-12-02 08:08:40
+> Cache Rakettimatka’s sky and paper outside the animation canvas
 >
-> [view commit](https://github.com/jokkebk/tools/commit/a95277d0576a72f3f2680c4501b0223b7a56440b)
+> [view commit](https://github.com/jokkebk/tools/commit/d488f503a2be6fbaef3b4758a610104b4f95d280)
 
 ### [aquarium](aquarium.html)
 
