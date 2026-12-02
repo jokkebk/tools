@@ -27,20 +27,21 @@
 
 ### [rakettimatka](rakettimatka.html)
 
-A step-by-step rocket trip for small children, in Finnish, drawn as a comic-style take on a pair of space-print kids' trousers: navy sky, evenly scattered cream-gold stars, an orange ringed Saturn and a lavender Uranus with a glittery gold ring. Poke the rocket on the launch pad to make the astronaut wave or the fins wobble, then fuel up, count down, lift off with a "VUUUSH!", drop the first stage and coast past the Moon, Saturn and Uranus before glowing through Venus's atmosphere, punching through the clouds and parachuting to a squashy landing. Every page hides one or two little stars, a balloon, a satellite or a flag to find, each with a short fact; the controls are made for a toddler on an iPad, with a full-screen mode, a Next button that ignores taps during animations, and hold-to-press back, sound and full-screen buttons.
+A Finnish picture-book space journey for toddlers, with a waving astronaut, a hare on the launchpad and a little rover waiting on Venus. Count down aloud, lift off through rolling smoke and tap the Moon, ringed planets and hidden objects for sounds and surprises. One large button turns the page, and the illustrations, Finnish voice and sound effects all work offline.
 
-> last updated: 2026-11-26 17:24:15
-> Rework Rakettimatka for toddlers on iPad
-> 
-> Simpler pokeable rocket parts with an astronaut in the window, facts
-> moved into hidden stars and objects to find on every page, detailed
-> cel-shaded Moon, Earth and planets, evenly spaced stars, a continuous
-> Venus entry and parachute landing, comic sound words and squash, and
-> tap-proof controls with full screen and hold-to-press buttons.
-> 
-> Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+> last updated: 2026-12-02 08:05:24
+> Illustrate and narrate the one-button Finnish rocket journey
 >
-> [view commit](https://github.com/jokkebk/tools/commit/41a3226ec8584f799da8e2e715f3f95b4f7fb10a)
+> [view commit](https://github.com/jokkebk/tools/commit/a95277d0576a72f3f2680c4501b0223b7a56440b)
+
+### [aquarium](aquarium.html)
+
+Tap the freshwater aquarium to send a ripple through the water, release bubbles and feed eight species of fish. Neon tetras turn together, corydoras forage along the gravel, and discus glide among fans of fern and swaying stems. The tucked-away settings offer daylight, dusk and moonlight, gentle water sounds, and control over the tank and camera.
+
+> last updated: 2026-12-01 21:30:31
+> Bring the planted aquarium to life with responsive fish and foliage
+>
+> [view commit](https://github.com/jokkebk/tools/commit/67aa08c7be04cc8d405d2006207aa524ea2bb56e)
 
 ### [monsterbrush](monsterbrush.html)
 
@@ -50,28 +51,6 @@ Brush six friendly monsters' teeth, including Pumpkin, Pip the big-eared bat, an
 > Allow opening Monsterbrush friends in night mode
 >
 > [view commit](https://github.com/jokkebk/tools/commit/f33cd0f60583008002dfa9716bf5dd90e9b21e78)
-
-### [aquarium](aquarium.html)
-
-A WebGL2 planted aquarium that runs as a real simulation rather than a loop: the caustics on the sand are computed by refracting a dense grid of light through the same wave field that shapes the visible surface and splatting it onto the substrate, so the dancing net is physically tied to the ripples overhead and is energy-conserving by measurement. Five species of procedurally modelled fish swim as boids with per-species schooling, depth preference and body-wave animation, casting shadow-mapped silhouettes that cut through volumetric light shafts, while plants sway in a shared current field and an air stone sends refractive bubbles to the surface. Tap or click the water to drop food and watch the shoal converge; twenty sliders control fish, planting, lamp colour and angle, water clarity, caustics, shafts, surface ripple, current, camera and render scale, and everything is remembered between visits.
-
-> last updated: 2026-08-23 16:07:58
-> Add WebGL2 aquarium simulation
-> 
-> Photoreal planted tank rendered in eight passes. Caustics are a forward
-> photon splat: a grid of surface samples is refracted onto the substrate
-> with additive blending, so overlapping ray branches build the bright
-> filaments an inverse Jacobian cannot see. The map's mean is read back and
-> inverted each time the ripple slider moves, keeping it energy-conserving.
-> 
-> The visible surface, caustic map and volumetric shafts all evaluate one
-> shared wave field, tileable by construction. Adds a shadow-mapped light
-> volume, a mirrored render for total internal reflection with Snell's
-> window, per-channel water extinction, and boids-driven procedural fish.
-> 
-> Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
->
-> [view commit](https://github.com/jokkebk/tools/commit/ad8ac83c31f8e4b92884f9bc483168ca372b96ea)
 
 ### [launchpad_chess](launchpad_chess.html)
 

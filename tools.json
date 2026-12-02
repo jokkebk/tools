@@ -2,9 +2,9 @@
   "pages": {
     "aquarium.html": {
       "last_commit": {
-        "hash": "ad8ac83c31f8e4b92884f9bc483168ca372b96ea",
-        "date": "2026-08-23T16:07:58+03:00",
-        "message": "Add WebGL2 aquarium simulation\n\nPhotoreal planted tank rendered in eight passes. Caustics are a forward\nphoton splat: a grid of surface samples is refracted onto the substrate\nwith additive blending, so overlapping ray branches build the bright\nfilaments an inverse Jacobian cannot see. The map's mean is read back and\ninverted each time the ripple slider moves, keeping it energy-conserving.\n\nThe visible surface, caustic map and volumetric shafts all evaluate one\nshared wave field, tileable by construction. Adds a shadow-mapped light\nvolume, a mirrored render for total internal reflection with Snell's\nwindow, per-channel water extinction, and boids-driven procedural fish.\n\nCo-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+        "hash": "67aa08c7be04cc8d405d2006207aa524ea2bb56e",
+        "date": "2026-12-01T21:30:31+02:00",
+        "message": "Bring the planted aquarium to life with responsive fish and foliage"
       }
     },
     "blackjack_trainer.html": {
@@ -93,9 +93,9 @@
     },
     "rakettimatka.html": {
       "last_commit": {
-        "hash": "41a3226ec8584f799da8e2e715f3f95b4f7fb10a",
-        "date": "2026-11-26T17:24:15+02:00",
-        "message": "Rework Rakettimatka for toddlers on iPad\n\nSimpler pokeable rocket parts with an astronaut in the window, facts\nmoved into hidden stars and objects to find on every page, detailed\ncel-shaded Moon, Earth and planets, evenly spaced stars, a continuous\nVenus entry and parachute landing, comic sound words and squash, and\ntap-proof controls with full screen and hold-to-press buttons.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+        "hash": "a95277d0576a72f3f2680c4501b0223b7a56440b",
+        "date": "2026-12-02T08:05:24+02:00",
+        "message": "Illustrate and narrate the one-button Finnish rocket journey"
       }
     },
     "rushhour.html": {
