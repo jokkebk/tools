@@ -1,0 +1,1 @@
+Watch frost flowers creep across four panes of an old Finnish red-ochre window as a December lakeshore moves from sunrise to starlight. Drag a finger, pencil or mouse through the ice and watch the branches reclaim the glass. Open Light & time to choose a moment, pause the scene or start with clear panes.
