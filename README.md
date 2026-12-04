@@ -9,8 +9,10 @@
 * [dustline](dustline.html)
 * [find_fraction](find_fraction.html)
 * [firefighter](firefighter.html)
+* [iceflowers](iceflowers.html)
 * [jokeripokeri_advisor](jokeripokeri_advisor.html)
 * [jokeripokeri_trainer](jokeripokeri_trainer.html)
+* [kuura](kuura.html)
 * [launchpad_chess](launchpad_chess.html)
 * [launchpad_test](launchpad_test.html)
 * [monsterbrush](monsterbrush.html)
@@ -24,6 +26,31 @@
 * [zipview](zipview.html)
 
 ## Tools
+
+### [iceflowers](iceflowers.html)
+
+Watch ice flowers grow across an old four-pane window with worn red punamulta paint, needle by needle, from feathery ferns along the frame to six-armed stars on the glass. The days pass slowly from a pink dawn and low golden noon to a starlit night, when the advent candles behind the glass light the frost from within. Drag a finger or the mouse across the pane to melt a clear path and watch the frost creep back into it.
+
+> last updated: 2026-12-03 21:45:42
+> Grow procedural ice flowers on an old punamulta window
+> 
+> Frost grows in real time needle by needle: 60-degree dendrites with
+> sub-plumes, stellar dendrites, fern-like stars and sectored plates.
+> Touch melts it, and it refreezes and regrows. Days follow the real
+> sun at 61.5°N, with advent candles behind the glass.
+> 
+> Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+>
+> [view commit](https://github.com/jokkebk/tools/commit/23c9ea3799c65dc4723ad6532dc7b42278e041f5)
+
+### [kuura](kuura.html)
+
+Watch frost flowers creep across four panes of an old Finnish red-ochre window as a December lakeshore moves from sunrise to starlight. Drag a finger, pencil or mouse through the ice and watch the branches reclaim the glass. Open Light & time to choose a moment, pause the scene or start with clear panes.
+
+> last updated: 2026-12-03 20:44:05
+> Grow interactive frost across an old Finnish window
+>
+> [view commit](https://github.com/jokkebk/tools/commit/51ab93215fed1fc5c48aa643c31dcdd35df19a44)
 
 ### [rakettimatka](rakettimatka.html)
 
