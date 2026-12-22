@@ -1228,43 +1228,34 @@
     }
 
     async function archivesFromDataTransfer(dataTransfer) {
+      // The drop data is only readable synchronously, so collect everything before awaiting.
       const fileArchives = filesToArchives(Array.from(dataTransfer.files || []));
       const items = Array.from(dataTransfer.items || []);
+      const entries = items.map((item) => getEntryFromItem(item)).filter(Boolean);
+      const handlePromises = items.map((item) => getHandleFromItem(item));
+
       const handleArchives = [];
-      const handles = await handlesFromDataTransferItems(items);
-
-      for (const handle of handles) {
-        await collectZipsFromHandle(handle, "", handleArchives);
-      }
-
-      const entries = items
-        .map((item) => getEntryFromItem(item))
-        .filter(Boolean);
-
-      const entryArchives = [];
-      if (entries.length) {
-        for (const entry of entries) {
-          await collectZipsFromEntry(entry, "", entryArchives);
+      let complete = true;
+      await Promise.all(handlePromises.map(async (promise) => {
+        try {
+          const handle = await promise;
+          if (handle) await collectZipsFromHandle(handle, "", handleArchives);
+          else complete = false;
+        } catch {
+          complete = false;
         }
-      }
+      }));
+      if (complete && handleArchives.length) return dedupeArchives(handleArchives);
 
+      // Some file:// folder drops are only readable through one of the APIs, so merge them.
+      const entryArchives = [];
+      await Promise.all(entries.map((entry) => collectZipsFromEntry(entry, "", entryArchives)));
       return dedupeArchives([...handleArchives, ...entryArchives, ...fileArchives]);
     }
 
-    async function handlesFromDataTransferItems(items) {
-      const handles = [];
-
-      for (const item of items) {
-        if (!item || item.kind !== "file" || typeof item.getAsFileSystemHandle !== "function") continue;
-        try {
-          const handle = await item.getAsFileSystemHandle();
-          if (handle) handles.push(handle);
-        } catch {
-          // Fall through to FileSystemEntry/DataTransfer.files below.
-        }
-      }
-
-      return handles;
+    async function getHandleFromItem(item) {
+      if (!item || item.kind !== "file" || typeof item.getAsFileSystemHandle !== "function") return null;
+      return item.getAsFileSystemHandle();
     }
 
     function getEntryFromItem(item) {
@@ -1301,9 +1292,7 @@
           break;
         }
         if (!entries.length) break;
-        for (const child of entries) {
-          await collectZipsFromEntry(child, path, archives);
-        }
+        await Promise.all(entries.map((child) => collectZipsFromEntry(child, path, archives)));
       }
     }
 
@@ -1335,9 +1324,11 @@
 
       if (handle.kind !== "directory") return;
 
-      for await (const [name, child] of handle.entries()) {
-        await collectZipsFromHandle(child, path, archives);
+      const pending = [];
+      for await (const child of handle.values()) {
+        pending.push(collectZipsFromHandle(child, path, archives));
       }
+      await Promise.all(pending);
     }
 
     function filesToArchives(files) {
