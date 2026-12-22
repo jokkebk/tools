@@ -511,7 +511,7 @@
     const state = {
       archives: /** @type {Array<{name: string, path: string, file: File}>} */ ([]),
       archiveIndex: -1,
-      images: /** @type {Array<{name: string, type: string, method: number, flags: number, compressedSize: number, headerOffset: number, thumbUrl: string | null, thumbState: "idle" | "busy" | "done"}>} */ ([]),
+      images: /** @type {Array<{name: string, type: string, method: number, flags: number, compressedSize: number, headerOffset: number, thumbUrl: string | null, thumbState: "idle" | "busy" | "done", previewTried: boolean}>} */ ([]),
       thumbs: createThumbScheduler(),
       viewerIndex: /** @type {number | null} */ (null),
       viewerMode: /** @type {"fit" | "one"} */ ("fit"),
@@ -754,7 +754,7 @@
       const images = entries
         .filter((entry) => isSupportedImageName(entry.name) && entry.size > 0)
         .sort((a, b) => collator.compare(a.name, b.name))
-        .map((entry) => ({ ...entry, type: mimeFromName(entry.name), thumbUrl: null, thumbState: "idle" }));
+        .map((entry) => ({ ...entry, type: mimeFromName(entry.name), thumbUrl: null, thumbState: "idle", previewTried: false }));
 
       if (!images.length) {
         showLoadError("No supported images found in this ZIP.");
@@ -825,6 +825,8 @@
     }
 
     // Generates thumbnails for tiles near the viewport, on-screen tiles first.
+    // JPEGs first get the small preview embedded by the camera, if there is one,
+    // as it needs only the start of the file. The real thumbnail replaces it.
     // Tiles that scroll away before their turn simply leave the pending sets.
     function createThumbScheduler() {
       const concurrency = getDecodeConcurrency();
@@ -834,6 +836,7 @@
       let observers = [];
       let active = 0;
       let px = 0;
+      let previewBudget = 0;
 
       const track = (pending, rootMargin) => new IntersectionObserver((entries) => {
         for (const entry of entries) {
@@ -845,33 +848,66 @@
         pump();
       }, { rootMargin });
 
+      const infoOf = (tile) => state.images[Number(tile.dataset.index)];
+
       function pump() {
         while (active < concurrency) {
-          const tile = first(visible) || first(near);
-          if (!tile) return;
-          visible.delete(tile);
-          near.delete(tile);
-          const info = state.images[Number(tile.dataset.index)];
-          if (info && info.thumbState === "idle") run(info, tile);
+          const pending = visible.size ? visible : near;
+          const tile = nextPreview(pending);
+          if (tile) {
+            runPreview(infoOf(tile), tile);
+            continue;
+          }
+          const next = first(pending);
+          if (!next) return;
+          visible.delete(next);
+          near.delete(next);
+          const info = infoOf(next);
+          if (info && info.thumbState === "idle") runThumb(info, next);
         }
       }
 
-      async function run(info, tile) {
+      function nextPreview(pending) {
+        if (previewBudget <= 0) return null;
+        for (const tile of pending) {
+          const info = infoOf(tile);
+          if (info && !info.previewTried && info.type === "image/jpeg") return tile;
+        }
+        return null;
+      }
+
+      async function runPreview(info, tile) {
         const { file } = state.archives[state.archiveIndex];
-        const isCurrent = () => state.images[Number(tile.dataset.index)] === info;
+        info.previewTried = true;
+        previewBudget--;
+        active++;
+        try {
+          const blob = await pool.run("makePreviewBlob", file, info, px);
+          if (blob && infoOf(tile) === info) {
+            previewBudget = Infinity;
+            if (info.thumbState !== "done") await setThumb(info, tile, blob);
+          }
+        } catch {
+          // The real thumbnail reports broken images.
+        } finally {
+          active--;
+          pump();
+        }
+      }
+
+      async function runThumb(info, tile) {
+        const { file } = state.archives[state.archiveIndex];
         active++;
         info.thumbState = "busy";
         try {
-          const blob = await pool.make(file, info, px);
-          if (isCurrent()) {
-            info.thumbUrl = URL.createObjectURL(blob);
-            applyThumb(tile, info.thumbUrl);
-          }
+          const blob = await pool.run("makeThumbBlob", file, info, px);
+          info.thumbState = "done";
+          if (infoOf(tile) === info) await setThumb(info, tile, blob);
         } catch {
+          info.thumbState = "done";
           tile.classList.add("broken");
           tile.querySelector(".thumb")?.classList.remove("skeleton");
         } finally {
-          info.thumbState = "done";
           active--;
           pump();
         }
@@ -889,6 +925,8 @@
         start(tiles) {
           stop();
           const width = tiles[0].getBoundingClientRect().width || 200;
+          // Give up on previews if the first few JPEGs of the archive have none.
+          previewBudget = 8;
           px = Math.round(clamp(Math.round(width), 140, 360) * (window.devicePixelRatio || 1));
           observers = [track(visible, "0px"), track(near, "400px")];
           for (const tile of tiles) {
@@ -902,8 +940,9 @@
       return set.values().next().value;
     }
 
-    // Runs makeThumbBlob in workers, or on the main thread where they are unavailable.
+    // Runs thumbnail jobs in workers, or on the main thread where they are unavailable.
     function createThumbPool(size) {
+      const jobs = { makeThumbBlob, makePreviewBlob };
       const idle = [];
       let url = null;
       let created = 0;
@@ -911,10 +950,14 @@
 
       const createWorker = () => {
         if (!url) {
-          const fns = [readEntryBlob, makeThumbBlob, decodeForThumb, jpegSize, createImageBitmapSafe, canvasToBlob];
+          const fns = [
+            readEntryBlob, entryDataStart, makeThumbBlob, decodeForThumb, jpegSize, createImageBitmapSafe,
+            makePreviewBlob, readEntryHead, findExifPreview, drawSquare, canvasToBlob,
+          ];
           const source = `${fns.join("\n")}
-            onmessage = async ({ data: { file, entry, px } }) => {
-              try { postMessage({ blob: await makeThumbBlob(file, entry, px) }); }
+            const jobs = { makeThumbBlob, makePreviewBlob };
+            onmessage = async ({ data: { job, file, entry, px } }) => {
+              try { postMessage({ blob: await jobs[job](file, entry, px) }); }
               catch (err) { postMessage({ error: String(err) }); }
             };`;
           url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
@@ -926,20 +969,20 @@
       const runInWorker = (worker, message) => new Promise((resolve, reject) => {
         worker.onmessage = ({ data }) => {
           idle.push(worker);
-          if (data.blob) resolve(data.blob);
-          else reject(new Error(data.error));
+          if (data.error) reject(new Error(data.error));
+          else resolve(data.blob);
         };
         worker.onerror = (e) => {
           e.preventDefault();
           useWorkers = false;
           worker.terminate();
-          makeThumbBlob(message.file, message.entry, message.px).then(resolve, reject);
+          jobs[message.job](message.file, message.entry, message.px).then(resolve, reject);
         };
         worker.postMessage(message);
       });
 
       return {
-        async make(file, info, px) {
+        async run(job, file, info, px) {
           const { type, method, flags, compressedSize, headerOffset } = info;
           const entry = { type, method, flags, compressedSize, headerOffset };
           if (useWorkers) {
@@ -949,19 +992,28 @@
             } catch {
               useWorkers = false;
             }
-            if (worker) return runInWorker(worker, { file, entry, px });
+            if (worker) return runInWorker(worker, { job, file, entry, px });
           }
-          return makeThumbBlob(file, entry, px);
+          return jobs[job](file, entry, px);
         },
       };
     }
 
-    function applyThumb(tile, url) {
-      const img = tile.querySelector("img");
-      if (!img || img.src === url) return;
-      img.src = url;
-      const thumb = tile.querySelector(".thumb");
-      if (thumb) thumb.classList.remove("skeleton");
+    async function setThumb(info, tile, blob) {
+      const oldUrl = info.thumbUrl;
+      const url = URL.createObjectURL(blob);
+      info.thumbUrl = url;
+      if (oldUrl) {
+        // Decode before swapping, so that the preview doesn't flash away.
+        const next = new Image();
+        next.src = url;
+        await next.decode().catch(() => {});
+      }
+      if (info.thumbUrl === url) {
+        tile.querySelector("img").src = url;
+        tile.querySelector(".thumb").classList.remove("skeleton");
+      }
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
     }
 
     function openViewer(idx) {
@@ -1266,10 +1318,8 @@
     // Returns an entry's data as a Blob. Stored entries are just a slice of the
     // archive file, so nothing is read until the browser needs the pixels.
     async function readEntryBlob(file, entry) {
-      if (entry.flags & 1) throw new Error("Encrypted entry");
-      const header = new DataView(await file.slice(entry.headerOffset, entry.headerOffset + 30).arrayBuffer());
-      if (header.byteLength < 30 || header.getUint32(0, true) !== 0x04034b50) throw new Error("Bad local header");
-      const start = entry.headerOffset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+      const header = await file.slice(entry.headerOffset, entry.headerOffset + 30).arrayBuffer();
+      const start = entry.headerOffset + entryDataStart(header, entry);
       const data = file.slice(start, start + entry.compressedSize, entry.type);
 
       if (entry.method === 0) return data;
@@ -1278,31 +1328,146 @@
       return new Response(stream, { headers: { "Content-Type": entry.type } }).blob();
     }
 
+    // Checks the local header and returns the data position relative to it.
+    function entryDataStart(buffer, entry) {
+      if (entry.flags & 1) throw new Error("Encrypted entry");
+      const header = new DataView(buffer);
+      if (header.byteLength < 30 || header.getUint32(0, true) !== 0x04034b50) throw new Error("Bad local header");
+      return 30 + header.getUint16(26, true) + header.getUint16(28, true);
+    }
+
+    // Reads the first bytes of an entry, enough to cover the EXIF block of a JPEG.
+    async function readEntryHead(file, entry) {
+      const limit = 68 * 1024;
+      if (entry.method === 0) {
+        const buffer = await file.slice(entry.headerOffset, entry.headerOffset + limit).arrayBuffer();
+        const start = entryDataStart(buffer, entry);
+        return new DataView(buffer.slice(start, start + entry.compressedSize));
+      }
+
+      const blob = await file.slice(entry.headerOffset, entry.headerOffset + 30).arrayBuffer();
+      const start = entry.headerOffset + entryDataStart(blob, entry);
+      const reader = file.slice(start, start + entry.compressedSize).stream()
+        .pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+      const head = new Uint8Array(limit);
+      let length = 0;
+      while (length < limit) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const part = value.subarray(0, limit - length);
+        head.set(part, length);
+        length += part.length;
+      }
+      reader.cancel().catch(() => {});
+      return new DataView(head.buffer, 0, length);
+    }
+
+    // Returns a small thumbnail from the EXIF preview of a JPEG, or null.
+    async function makePreviewBlob(file, entry, px) {
+      const view = await readEntryHead(file, entry);
+      const preview = findExifPreview(view);
+      if (!preview) return null;
+
+      const bmp = await createImageBitmap(new Blob([preview.data], { type: "image/jpeg" }), { imageOrientation: "none" });
+      try {
+        // Previews are often 4:3 with black bars, so crop to the shape of the real image.
+        const size = jpegSize(view) || preview.size;
+        const ratio = size ? size.width / size.height : bmp.width / bmp.height;
+        const width = Math.min(bmp.width, bmp.height * ratio);
+        const height = Math.min(bmp.height, bmp.width / ratio);
+        const target = Math.min(px, Math.max(1, Math.round(Math.min(width, height))));
+        return await drawSquare(bmp, width, height, target, preview.orientation);
+      } finally {
+        bmp.close();
+      }
+    }
+
+    function findExifPreview(view) {
+      let pos = 2;
+      if (view.byteLength < 4 || view.getUint16(0) !== 0xffd8) return null;
+      while (pos + 10 <= view.byteLength && view.getUint8(pos) === 0xff) {
+        const marker = view.getUint8(pos + 1);
+        if (marker === 0xda) return null;
+        if (marker === 0xe1 && view.getUint32(pos + 4) === 0x45786966) break; // "Exif"
+        pos += 2 + view.getUint16(pos + 2);
+      }
+      if (pos + 18 > view.byteLength || view.getUint8(pos) !== 0xff) return null;
+
+      const tiff = pos + 10;
+      const little = view.getUint16(tiff) === 0x4949;
+      const u16 = (p) => view.getUint16(tiff + p, little);
+      const u32 = (p) => view.getUint32(tiff + p, little);
+      const readIfd = (offset) => {
+        const tags = new Map();
+        const count = u16(offset);
+        for (let i = 0; i < count; i++) {
+          const p = offset + 2 + i * 12;
+          tags.set(u16(p), u16(p + 2) === 3 ? u16(p + 8) : u32(p + 8));
+        }
+        return { tags, next: u32(offset + 2 + count * 12) };
+      };
+
+      try {
+        const main = readIfd(u32(4));
+        if (!main.next) return null;
+        const { tags } = readIfd(main.next);
+        const start = tiff + tags.get(0x0201);
+        const length = tags.get(0x0202);
+        if (!(length > 0) || !(start + length <= view.byteLength) || view.getUint16(start) !== 0xffd8) return null;
+
+        let size = null;
+        if (main.tags.has(0x8769)) {
+          const exif = readIfd(main.tags.get(0x8769)).tags;
+          const width = exif.get(0xa002);
+          const height = exif.get(0xa003);
+          if (width && height) size = { width, height };
+        }
+        const data = new Uint8Array(view.buffer, view.byteOffset + start, length);
+        return { data, size, orientation: main.tags.get(0x0112) || 1 };
+      } catch {
+        return null; // Offsets pointed outside the data that was read.
+      }
+    }
+
     async function makeThumbBlob(file, entry, px) {
       const blob = await readEntryBlob(file, entry);
       const src = await decodeForThumb(blob, px);
       const width = src.displayWidth || src.width;
       const height = src.displayHeight || src.height;
 
-      const canvas = (typeof OffscreenCanvas !== "undefined")
-        ? new OffscreenCanvas(px, px)
-        : Object.assign(document.createElement("canvas"), { width: px, height: px });
-
       try {
-        const ctx = canvas.getContext("2d", { alpha: false });
-        if (!ctx) throw new Error("No 2D canvas context");
-
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-
-        const scale = Math.max(px / width, px / height);
-        const cropW = Math.min(width, px / scale);
-        const cropH = Math.min(height, px / scale);
-        ctx.drawImage(src, (width - cropW) / 2, (height - cropH) / 2, cropW, cropH, 0, 0, px, px);
+        return await drawSquare(src, width, height, px, 1);
       } finally {
         src.close();
       }
+    }
 
+    // Fills a px-sized square with the center of src, using only the centered
+    // width x height part of it, and applies an EXIF orientation.
+    async function drawSquare(src, width, height, px, orientation) {
+      const canvas = (typeof OffscreenCanvas !== "undefined")
+        ? new OffscreenCanvas(px, px)
+        : Object.assign(document.createElement("canvas"), { width: px, height: px });
+      const ctx = canvas.getContext("2d", { alpha: false });
+      if (!ctx) throw new Error("No 2D canvas context");
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      const transform = {
+        2: [-1, 0, 0, 1, px, 0],
+        3: [-1, 0, 0, -1, px, px],
+        4: [1, 0, 0, -1, 0, px],
+        5: [0, 1, 1, 0, 0, 0],
+        6: [0, 1, -1, 0, px, 0],
+        7: [0, -1, -1, 0, px, px],
+        8: [0, -1, 1, 0, 0, px],
+      }[orientation];
+      if (transform) ctx.setTransform(...transform);
+
+      const crop = Math.min(width, height);
+      const srcWidth = src.displayWidth || src.width;
+      const srcHeight = src.displayHeight || src.height;
+      ctx.drawImage(src, (srcWidth - crop) / 2, (srcHeight - crop) / 2, crop, crop, 0, 0, px, px);
       return canvasToBlob(canvas, "image/jpeg", 0.82);
     }
 
