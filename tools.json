@@ -149,9 +149,9 @@
     },
     "zipview.html": {
       "last_commit": {
-        "hash": "5423739a95aa815218e3c3e80e54f68bfb6876b9",
-        "date": "2026-12-22T22:32:11+02:00",
-        "message": "Zipview: open archives on demand and speed up thumbnails\n\nRead only the ZIP directory and extract entries individually instead of unzipping everything with fflate. Build thumbnails in workers with reduced-size JPEG decoding, on-screen tiles first, and preload neighbouring images in the viewer.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+        "hash": "f9cddd4f9b18d305242825604adc71f033cce276",
+        "date": "2026-12-22T22:59:43+02:00",
+        "message": "Zipview: show embedded JPEG previews before full thumbnails\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
       }
     }
   }
