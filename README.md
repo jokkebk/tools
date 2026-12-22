@@ -27,6 +27,19 @@
 
 ## Tools
 
+### [zipview](zipview.html)
+
+Drop one or more ZIP files, or open a folder, and this browser-only ZIP Image Viewer indexes archives locally without uploading anything. It reads only the ZIP directory up front and extracts each image on demand, so even huge archives open almost instantly. Thumbnails are built in background workers as they scroll into view, and the viewer preloads just the neighbouring images. The fullscreen viewer supports fit and clicked-position 1:1 zoom, pointer-lock panning, wheel or keyboard image navigation, and explicit archive switching for folders with multiple ZIPs.
+
+> last updated: 2026-12-22 22:32:11
+> Zipview: open archives on demand and speed up thumbnails
+> 
+> Read only the ZIP directory and extract entries individually instead of unzipping everything with fflate. Build thumbnails in workers with reduced-size JPEG decoding, on-screen tiles first, and preload neighbouring images in the viewer.
+> 
+> Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+>
+> [view commit](https://github.com/jokkebk/tools/commit/5423739a95aa815218e3c3e80e54f68bfb6876b9)
+
 ### [iceflowers](iceflowers.html)
 
 Watch ice flowers grow across an old four-pane window with worn red punamulta paint, needle by needle, from feathery ferns along the frame to six-armed stars on the glass. The days pass slowly from a pink dawn and low golden noon to a starlit night, when the advent candles behind the glass light the frost from within. Drag a finger or the mouse across the pane to melt a clear path and watch the frost creep back into it.
@@ -87,15 +100,6 @@ Play full chess on a Novation Launchpad Mini MK3 over Web MIDI: each pad is a sq
 > Add Launchpad Chess tool
 >
 > [view commit](https://github.com/jokkebk/tools/commit/bb6aa6af09e6e9ae658dc88956d128e22b82e25a)
-
-### [zipview](zipview.html)
-
-Drop one or more ZIP files, or open a folder, and this browser-only ZIP Image Viewer indexes archives locally without uploading anything. It lazily decompresses the active archive with fflate, builds responsive thumbnail previews only as they scroll into view, and keeps full-size image blobs limited to the current viewer image. The fullscreen viewer supports fit and clicked-position 1:1 zoom, pointer-lock panning, wheel or keyboard image navigation, and explicit archive switching for folders with multiple ZIPs.
-
-> last updated: 2026-08-01 00:25:53
-> Improve zipview zoom for small images
->
-> [view commit](https://github.com/jokkebk/tools/commit/f328d1960103111ecf0f74b994beb9df33636a12)
 
 ### [dustline](dustline.html)
 
