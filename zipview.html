@@ -196,6 +196,10 @@
       -webkit-user-drag: none;
     }
 
+    .thumb.skeleton img {
+      visibility: hidden;
+    }
+
     .thumb.skeleton::before {
       position: absolute;
       inset: 0;
@@ -500,24 +504,24 @@
     const elViewerInfo = document.getElementById("viewerInfo");
 
     const ZIP_RE = /\.zip$/i;
+    const WHEEL_STEP_MS = 60;
     const IMAGE_RE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
     const state = {
       archives: /** @type {Array<{name: string, path: string, file: File}>} */ ([]),
       archiveIndex: -1,
-      images: /** @type {Array<{name: string, blob: Blob, type: string, size: number, thumbUrl: string | null}>} */ ([]),
-      io: /** @type {IntersectionObserver | null} */ (null),
-      thumbQueue: createTaskQueue(getDecodeConcurrency()),
-      abort: new AbortController(),
+      images: /** @type {Array<{name: string, type: string, method: number, flags: number, compressedSize: number, headerOffset: number, thumbUrl: string | null, thumbState: "idle" | "busy" | "done"}>} */ ([]),
+      thumbs: createThumbScheduler(),
       viewerIndex: /** @type {number | null} */ (null),
       viewerMode: /** @type {"fit" | "one"} */ ("fit"),
       viewerUrl: /** @type {string | null} */ (null),
+      viewerCache: /** @type {Map<number, {url: string | null, img: HTMLImageElement, ready: Promise<void>, dropped: boolean}>} */ (new Map()),
+      viewerPumping: false,
+      lastWheelStep: 0,
       loadToken: 0,
       pointerLocked: false,
     };
-
-    let fflatePromise = null;
 
     elOpenZipBtn.addEventListener("click", openZipPicker);
     elBarOpenZipBtn.addEventListener("click", openZipPicker);
@@ -615,7 +619,7 @@
     });
 
     elViewer.addEventListener("click", (e) => {
-      if (state.viewerIndex == null || state.viewerMode !== "fit") return;
+      if (state.viewerIndex == null || state.viewerMode !== "fit" || !state.viewerUrl) return;
       const imgRect = elViewerImg.getBoundingClientRect();
       const relX = clamp((e.clientX - imgRect.left) / imgRect.width, 0, 1);
       const relY = clamp((e.clientY - imgRect.top) / imgRect.height, 0, 1);
@@ -644,7 +648,9 @@
     elViewer.addEventListener("wheel", (e) => {
       if (state.viewerIndex == null) return;
       e.preventDefault();
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      // A trackpad flick emits dozens of events, so cap the stepping rate.
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.timeStamp - state.lastWheelStep >= WHEEL_STEP_MS) {
+        state.lastWheelStep = e.timeStamp;
         navigateImage(e.deltaY > 0 ? 1 : -1);
       }
     }, { passive: false });
@@ -665,8 +671,6 @@
         scheduleOneToOneLayout(() => centerOneToOneView());
       }
     });
-
-    warmFflate();
 
     function openZipPicker() {
       elFileInput.click();
@@ -737,51 +741,23 @@
       updateArchiveControls();
       showBusy(`Reading "${archive.path}" (${formatBytes(archive.file.size)})...`);
 
-      let buf;
+      let entries;
       try {
-        buf = await archive.file.arrayBuffer();
+        entries = await readZipIndex(archive.file);
       } catch (err) {
-        showLoadError(`Failed to read ZIP: ${stringifyErr(err)}`);
+        if (myToken === state.loadToken) showLoadError(`Failed to read ZIP: ${stringifyErr(err)}`);
         return;
       }
 
       if (myToken !== state.loadToken) return;
 
-      setDropStatus("Loading unzipper...");
-      let out;
-      try {
-        out = await unzipAsync(new Uint8Array(buf));
-      } catch (err) {
-        showLoadError(`Unzip error: ${stringifyErr(err)}`);
-        return;
-      }
-
-      if (myToken !== state.loadToken) return;
-
-      const names = Object.keys(out)
-        .filter(isSupportedImageName)
-        .sort((a, b) => collator.compare(a, b));
-
-      if (!names.length) {
-        showLoadError("No supported images found in this ZIP.");
-        return;
-      }
-
-      setDropStatus(`Preparing ${names.length} image${names.length === 1 ? "" : "s"}...`);
-
-      const images = [];
-      for (const name of names) {
-        const u8 = out[name];
-        if (!u8 || !u8.byteLength) continue;
-        const type = mimeFromName(name);
-        const blob = new Blob([u8], { type });
-        images.push({ name, blob, type, size: blob.size, thumbUrl: null });
-      }
-
-      if (myToken !== state.loadToken) return;
+      const images = entries
+        .filter((entry) => isSupportedImageName(entry.name) && entry.size > 0)
+        .sort((a, b) => collator.compare(a.name, b.name))
+        .map((entry) => ({ ...entry, type: mimeFromName(entry.name), thumbUrl: null, thumbState: "idle" }));
 
       if (!images.length) {
-        showLoadError("Found image filenames, but extracted data was empty.");
+        showLoadError("No supported images found in this ZIP.");
         return;
       }
 
@@ -815,10 +791,6 @@
     }
 
     function renderGrid() {
-      state.abort.abort();
-      state.abort = new AbortController();
-      state.thumbQueue.clear();
-
       elGrid.textContent = "";
       const frag = document.createDocumentFragment();
 
@@ -837,7 +809,6 @@
         const img = document.createElement("img");
         img.alt = "";
         img.decoding = "async";
-        img.loading = "lazy";
         thumb.appendChild(img);
 
         const label = document.createElement("div");
@@ -850,55 +821,139 @@
 
       elGrid.appendChild(frag);
 
-      if (state.io) state.io.disconnect();
-      state.io = new IntersectionObserver(onGridIntersect, {
-        root: null,
-        rootMargin: "400px",
-        threshold: 0.01,
-      });
-
-      for (const tile of elGrid.querySelectorAll(".tile")) {
-        state.io.observe(tile);
-      }
+      state.thumbs.start(elGrid.querySelectorAll(".tile"));
     }
 
-    function onGridIntersect(entries) {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const tile = /** @type {HTMLElement} */ (entry.target);
-        if (state.io) state.io.unobserve(tile);
-        const idx = Number(tile.dataset.index);
-        if (Number.isFinite(idx)) scheduleThumb(idx, tile);
-      }
-    }
+    // Generates thumbnails for tiles near the viewport, on-screen tiles first.
+    // Tiles that scroll away before their turn simply leave the pending sets.
+    function createThumbScheduler() {
+      const concurrency = getDecodeConcurrency();
+      const pool = createThumbPool(concurrency);
+      const visible = new Set();
+      const near = new Set();
+      let observers = [];
+      let active = 0;
+      let px = 0;
 
-    function scheduleThumb(idx, tile) {
-      const signal = state.abort.signal;
-
-      state.thumbQueue.enqueue(async () => {
-        if (signal.aborted) return;
-        const info = state.images[idx];
-        if (!info) return;
-
-        if (info.thumbUrl) {
-          applyThumb(tile, info.thumbUrl);
-          return;
+      const track = (pending, rootMargin) => new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const tile = /** @type {HTMLElement} */ (entry.target);
+          const info = state.images[Number(tile.dataset.index)];
+          if (entry.isIntersecting && info && info.thumbState === "idle") pending.add(tile);
+          else pending.delete(tile);
         }
+        pump();
+      }, { rootMargin });
 
+      function pump() {
+        while (active < concurrency) {
+          const tile = first(visible) || first(near);
+          if (!tile) return;
+          visible.delete(tile);
+          near.delete(tile);
+          const info = state.images[Number(tile.dataset.index)];
+          if (info && info.thumbState === "idle") run(info, tile);
+        }
+      }
+
+      async function run(info, tile) {
+        const { file } = state.archives[state.archiveIndex];
+        const isCurrent = () => state.images[Number(tile.dataset.index)] === info;
+        active++;
+        info.thumbState = "busy";
         try {
-          const thumbUrl = await makeThumbURL(info.blob, tile, signal);
-          if (signal.aborted) {
-            URL.revokeObjectURL(thumbUrl);
-            return;
+          const blob = await pool.make(file, info, px);
+          if (isCurrent()) {
+            info.thumbUrl = URL.createObjectURL(blob);
+            applyThumb(tile, info.thumbUrl);
           }
-          info.thumbUrl = thumbUrl;
-          applyThumb(tile, thumbUrl);
         } catch {
           tile.classList.add("broken");
-          const thumb = tile.querySelector(".thumb");
-          if (thumb) thumb.classList.remove("skeleton");
+          tile.querySelector(".thumb")?.classList.remove("skeleton");
+        } finally {
+          info.thumbState = "done";
+          active--;
+          pump();
         }
+      }
+
+      function stop() {
+        for (const observer of observers) observer.disconnect();
+        observers = [];
+        visible.clear();
+        near.clear();
+      }
+
+      return {
+        stop,
+        start(tiles) {
+          stop();
+          const width = tiles[0].getBoundingClientRect().width || 200;
+          px = Math.round(clamp(Math.round(width), 140, 360) * (window.devicePixelRatio || 1));
+          observers = [track(visible, "0px"), track(near, "400px")];
+          for (const tile of tiles) {
+            for (const observer of observers) observer.observe(tile);
+          }
+        },
+      };
+    }
+
+    function first(set) {
+      return set.values().next().value;
+    }
+
+    // Runs makeThumbBlob in workers, or on the main thread where they are unavailable.
+    function createThumbPool(size) {
+      const idle = [];
+      let url = null;
+      let created = 0;
+      let useWorkers = typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined";
+
+      const createWorker = () => {
+        if (!url) {
+          const fns = [readEntryBlob, makeThumbBlob, decodeForThumb, jpegSize, createImageBitmapSafe, canvasToBlob];
+          const source = `${fns.join("\n")}
+            onmessage = async ({ data: { file, entry, px } }) => {
+              try { postMessage({ blob: await makeThumbBlob(file, entry, px) }); }
+              catch (err) { postMessage({ error: String(err) }); }
+            };`;
+          url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+        }
+        created++;
+        return new Worker(url);
+      };
+
+      const runInWorker = (worker, message) => new Promise((resolve, reject) => {
+        worker.onmessage = ({ data }) => {
+          idle.push(worker);
+          if (data.blob) resolve(data.blob);
+          else reject(new Error(data.error));
+        };
+        worker.onerror = (e) => {
+          e.preventDefault();
+          useWorkers = false;
+          worker.terminate();
+          makeThumbBlob(message.file, message.entry, message.px).then(resolve, reject);
+        };
+        worker.postMessage(message);
       });
+
+      return {
+        async make(file, info, px) {
+          const { type, method, flags, compressedSize, headerOffset } = info;
+          const entry = { type, method, flags, compressedSize, headerOffset };
+          if (useWorkers) {
+            let worker = idle.pop();
+            try {
+              if (!worker && created < size) worker = createWorker();
+            } catch {
+              useWorkers = false;
+            }
+            if (worker) return runInWorker(worker, { file, entry, px });
+          }
+          return makeThumbBlob(file, entry, px);
+        },
+      };
     }
 
     function applyThumb(tile, url) {
@@ -916,13 +971,83 @@
       state.viewerIndex = idx;
       state.viewerMode = "fit";
 
-      const info = state.images[idx];
-      state.viewerUrl = URL.createObjectURL(info.blob);
-      elViewerImg.src = state.viewerUrl;
       elViewer.classList.remove("hidden");
       document.body.classList.add("viewer-open");
 
       setViewerMode("fit");
+      pumpViewer();
+    }
+
+    // Shows the current image once decoded. Navigation during a load only moves
+    // viewerIndex, so fast browsing skips images instead of queueing them all.
+    async function pumpViewer() {
+      if (state.viewerPumping) return;
+      state.viewerPumping = true;
+      try {
+        while (state.viewerIndex != null) {
+          const idx = state.viewerIndex;
+          const item = loadViewerImage(idx);
+          await item.ready;
+          if (item.dropped) continue;
+
+          if (state.viewerUrl !== item.url || !item.url) {
+            state.viewerUrl = item.url;
+            if (item.url) elViewerImg.src = item.url;
+            else elViewerImg.removeAttribute("src");
+            if (state.viewerMode === "one") {
+              scheduleOneToOneLayout(() => centerOneToOneView());
+            }
+          }
+
+          const nearby = neighbourIndexes(idx);
+          for (const key of [...state.viewerCache.keys()]) {
+            if (!nearby.has(key)) dropViewerImage(key);
+          }
+
+          if (state.viewerIndex === idx) {
+            for (const key of nearby) loadViewerImage(key);
+            return;
+          }
+        }
+      } finally {
+        state.viewerPumping = false;
+      }
+    }
+
+    function loadViewerImage(idx) {
+      let item = state.viewerCache.get(idx);
+      if (item) return item;
+
+      const info = state.images[idx];
+      const { file } = state.archives[state.archiveIndex];
+      item = { url: null, img: new Image(), ready: Promise.resolve(), dropped: false };
+      item.ready = (async () => {
+        try {
+          const blob = await readEntryBlob(file, info);
+          if (item.dropped) return;
+          item.url = URL.createObjectURL(blob);
+          item.img.src = item.url;
+          await item.img.decode();
+        } catch {
+          // Broken entries leave an empty or broken image in the viewer.
+        }
+      })();
+      state.viewerCache.set(idx, item);
+      return item;
+    }
+
+    function neighbourIndexes(idx) {
+      const count = state.images.length;
+      return new Set([idx, (idx + 1) % count, (idx - 1 + count) % count]);
+    }
+
+    function dropViewerImage(idx) {
+      const item = state.viewerCache.get(idx);
+      if (!item) return;
+      item.dropped = true;
+      item.img.removeAttribute("src");
+      if (item.url) URL.revokeObjectURL(item.url);
+      state.viewerCache.delete(idx);
     }
 
     function setViewerMode(mode, clickInfo) {
@@ -1059,27 +1184,16 @@
       if (newIndex < 0) newIndex = state.images.length - 1;
       if (newIndex >= state.images.length) newIndex = 0;
 
-      if (state.viewerUrl) URL.revokeObjectURL(state.viewerUrl);
-
       state.viewerIndex = newIndex;
-      const info = state.images[newIndex];
-      state.viewerUrl = URL.createObjectURL(info.blob);
-      elViewerImg.src = state.viewerUrl;
-
-      if (state.viewerMode === "one") {
-        scheduleOneToOneLayout(() => centerOneToOneView());
-      }
-
       updateViewerInfo();
+      pumpViewer();
     }
 
     function closeViewer() {
       safeExitPointerLock();
-      if (state.viewerUrl) {
-        elViewerImg.src = "";
-        URL.revokeObjectURL(state.viewerUrl);
-        state.viewerUrl = null;
-      }
+      elViewerImg.removeAttribute("src");
+      state.viewerUrl = null;
+      for (const key of [...state.viewerCache.keys()]) dropViewerImage(key);
       state.viewerIndex = null;
       state.viewerMode = "fit";
       elViewer.classList.add("hidden");
@@ -1120,15 +1234,7 @@
     }
 
     function clearCurrentImages() {
-      state.abort.abort();
-      state.abort = new AbortController();
-      state.thumbQueue.clear();
-
-      if (state.io) {
-        state.io.disconnect();
-        state.io = null;
-      }
-
+      state.thumbs.stop();
       closeViewer();
 
       for (const img of state.images) {
@@ -1154,42 +1260,95 @@
       document.body.classList.remove("viewer-open", "drag-over");
     }
 
-    async function makeThumbURL(blob, tile, signal) {
-      const rect = tile.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      const cssSize = clamp(Math.round(rect.width || 200), 140, 360);
-      const px = Math.round(cssSize * dpr);
+    // The functions from here to canvasToBlob are also stringified into the
+    // thumbnail workers, so they may only depend on each other.
 
-      const bmp = await createImageBitmapSafe(blob);
-      if (signal.aborted) {
-        bmp.close();
-        throw new Error("aborted");
-      }
+    // Returns an entry's data as a Blob. Stored entries are just a slice of the
+    // archive file, so nothing is read until the browser needs the pixels.
+    async function readEntryBlob(file, entry) {
+      if (entry.flags & 1) throw new Error("Encrypted entry");
+      const header = new DataView(await file.slice(entry.headerOffset, entry.headerOffset + 30).arrayBuffer());
+      if (header.byteLength < 30 || header.getUint32(0, true) !== 0x04034b50) throw new Error("Bad local header");
+      const start = entry.headerOffset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+      const data = file.slice(start, start + entry.compressedSize, entry.type);
+
+      if (entry.method === 0) return data;
+      if (entry.method !== 8) throw new Error(`Unsupported compression method ${entry.method}`);
+      const stream = data.stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return new Response(stream, { headers: { "Content-Type": entry.type } }).blob();
+    }
+
+    async function makeThumbBlob(file, entry, px) {
+      const blob = await readEntryBlob(file, entry);
+      const src = await decodeForThumb(blob, px);
+      const width = src.displayWidth || src.width;
+      const height = src.displayHeight || src.height;
 
       const canvas = (typeof OffscreenCanvas !== "undefined")
         ? new OffscreenCanvas(px, px)
         : Object.assign(document.createElement("canvas"), { width: px, height: px });
 
-      const ctx = canvas.getContext("2d", { alpha: false });
-      if (!ctx) {
-        bmp.close();
-        throw new Error("No 2D canvas context");
+      try {
+        const ctx = canvas.getContext("2d", { alpha: false });
+        if (!ctx) throw new Error("No 2D canvas context");
+
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+
+        const scale = Math.max(px / width, px / height);
+        const cropW = Math.min(width, px / scale);
+        const cropH = Math.min(height, px / scale);
+        ctx.drawImage(src, (width - cropW) / 2, (height - cropH) / 2, cropW, cropH, 0, 0, px, px);
+      } finally {
+        src.close();
       }
 
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
+      return canvasToBlob(canvas, "image/jpeg", 0.82);
+    }
 
-      const scale = Math.max(px / bmp.width, px / bmp.height);
-      const cropW = Math.min(bmp.width, px / scale);
-      const cropH = Math.min(bmp.height, px / scale);
-      const sx = Math.max(0, (bmp.width - cropW) / 2);
-      const sy = Math.max(0, (bmp.height - cropH) / 2);
+    // JPEGs can be decoded straight to n/8 size, which is several times faster
+    // than a full decode. Requires VideoFrame.rotation so EXIF orientation holds.
+    async function decodeForThumb(blob, px) {
+      if (blob.type === "image/jpeg" && typeof ImageDecoder !== "undefined" && "rotation" in VideoFrame.prototype) {
+        let decoder = null;
+        try {
+          const data = await blob.arrayBuffer();
+          const size = jpegSize(new DataView(data));
+          const eighths = size ? Math.ceil((8 * px) / Math.min(size.width, size.height)) : 8;
+          if (eighths < 8) {
+            decoder = new ImageDecoder({
+              data,
+              type: blob.type,
+              desiredWidth: Math.ceil((size.width * eighths) / 8),
+              desiredHeight: Math.ceil((size.height * eighths) / 8),
+            });
+            return (await decoder.decode()).image;
+          }
+        } catch {
+          // Fall back to a full decode.
+        } finally {
+          if (decoder) decoder.close();
+        }
+      }
+      return createImageBitmapSafe(blob);
+    }
 
-      ctx.drawImage(bmp, sx, sy, cropW, cropH, 0, 0, px, px);
-      bmp.close();
-
-      const out = await canvasToBlob(canvas, "image/jpeg", 0.82);
-      return URL.createObjectURL(out);
+    function jpegSize(view) {
+      if (view.byteLength < 4 || view.getUint16(0) !== 0xffd8) return null;
+      let pos = 2;
+      while (pos + 9 <= view.byteLength) {
+        if (view.getUint8(pos) !== 0xff) return null;
+        const marker = view.getUint8(pos + 1);
+        if (marker === 0xff) { pos++; continue; }
+        const isFrame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+        if (isFrame) {
+          const height = view.getUint16(pos + 5);
+          const width = view.getUint16(pos + 7);
+          return width && height ? { width, height } : null;
+        }
+        pos += 2 + view.getUint16(pos + 2);
+      }
+      return null;
     }
 
     async function createImageBitmapSafe(blob) {
@@ -1204,27 +1363,89 @@
       });
     }
 
-    async function unzipAsync(u8) {
-      const unzip = await loadFflate();
-      return new Promise((resolve, reject) => {
-        unzip(u8, (err, data) => {
-          if (err) reject(err);
-          else resolve(data);
-        });
-      });
-    }
+    // Reads only the central directory from the end of the archive.
+    async function readZipIndex(file) {
+      const read = async (start, end) => new DataView(await file.slice(Math.max(0, start), end).arrayBuffer());
 
-    function loadFflate() {
-      if (!fflatePromise) {
-        fflatePromise = import("https://esm.sh/fflate@0.8.2").then((mod) => mod.unzip);
+      // End record (22 bytes), its comment (max 65535) and the ZIP64 locator (20) before it.
+      const tailStart = Math.max(0, file.size - (22 + 65535 + 20));
+      const tail = await read(tailStart, file.size);
+      let end = tail.byteLength - 22;
+      while (end >= 0 && !(tail.getUint32(end, true) === 0x06054b50
+        && end + 22 + tail.getUint16(end + 20, true) <= tail.byteLength)) end--;
+      if (end < 0) throw new Error("not a valid ZIP file");
+
+      let dirSize = tail.getUint32(end + 12, true);
+      let dirOffset = tail.getUint32(end + 16, true);
+      let dirEnd = tailStart + end;
+
+      if (end >= 20 && tail.getUint32(end - 20, true) === 0x07064b50) {
+        const pos64 = readUint64(tail, end - 12);
+        const end64 = await read(pos64, pos64 + 56);
+        if (end64.byteLength === 56 && end64.getUint32(0, true) === 0x06064b50) {
+          dirSize = readUint64(end64, 40);
+          dirOffset = readUint64(end64, 48);
+          dirEnd = pos64;
+        }
       }
-      return fflatePromise;
+
+      // Offsets are relative to the ZIP data, which may follow a prefix such as a self-extractor stub.
+      const base = Math.max(0, dirEnd - dirSize - dirOffset);
+      const dir = await read(base + dirOffset, base + dirOffset + dirSize);
+      const entries = new Map();
+      let pos = 0;
+
+      while (pos + 46 <= dir.byteLength && dir.getUint32(pos, true) === 0x02014b50) {
+        const flags = dir.getUint16(pos + 8, true);
+        const nameEnd = pos + 46 + dir.getUint16(pos + 28, true);
+        const extraEnd = nameEnd + dir.getUint16(pos + 30, true);
+        const next = extraEnd + dir.getUint16(pos + 32, true);
+        if (next > dir.byteLength) break;
+
+        const name = decodeZipName(new Uint8Array(dir.buffer, pos + 46, nameEnd - pos - 46), flags);
+        let compressedSize = dir.getUint32(pos + 20, true);
+        let size = dir.getUint32(pos + 24, true);
+        let headerOffset = dir.getUint32(pos + 42, true);
+
+        for (let p = nameEnd; p + 4 <= extraEnd; p += 4 + dir.getUint16(p + 2, true)) {
+          if (dir.getUint16(p, true) !== 1) continue;
+          // ZIP64 extra: holds only the fields that overflowed, in this order.
+          let field = p + 4;
+          const fieldsEnd = Math.min(extraEnd, field + dir.getUint16(p + 2, true));
+          const nextField = (value) => {
+            if (value !== 0xffffffff || field + 8 > fieldsEnd) return value;
+            field += 8;
+            return readUint64(dir, field - 8);
+          };
+          size = nextField(size);
+          compressedSize = nextField(compressedSize);
+          headerOffset = nextField(headerOffset);
+          break;
+        }
+
+        entries.set(name, {
+          name,
+          flags,
+          method: dir.getUint16(pos + 10, true),
+          size,
+          compressedSize,
+          headerOffset: base + headerOffset,
+        });
+        pos = next;
+      }
+
+      if (!entries.size && dirSize > 0) throw new Error("damaged ZIP directory");
+      return [...entries.values()];
     }
 
-    function warmFflate() {
-      const warm = () => loadFflate().catch(() => {});
-      if ("requestIdleCallback" in window) window.requestIdleCallback(warm, { timeout: 2500 });
-      else window.setTimeout(warm, 1200);
+    function readUint64(view, pos) {
+      return Number(view.getBigUint64(pos, true));
+    }
+
+    function decodeZipName(bytes, flags) {
+      // Many tools write UTF-8 names without setting the UTF-8 flag (0x800).
+      try { return new TextDecoder("utf-8", { fatal: !(flags & 0x800) }).decode(bytes); }
+      catch { return new TextDecoder("latin1").decode(bytes); }
     }
 
     async function archivesFromDataTransfer(dataTransfer) {
@@ -1362,36 +1583,6 @@
     function isSupportedImageName(name) {
       if (!name || name.endsWith("/") || !IMAGE_RE.test(name)) return false;
       return !isSkippableMacJunk(name);
-    }
-
-    function createTaskQueue(concurrency) {
-      let active = 0;
-      const q = [];
-
-      const runNext = () => {
-        if (active >= concurrency || q.length === 0) return;
-        const task = q.shift();
-        active++;
-        Promise.resolve()
-          .then(() => task.fn())
-          .then(task.resolve, task.reject)
-          .finally(() => {
-            active--;
-            runNext();
-          });
-      };
-
-      return {
-        enqueue(fn) {
-          return new Promise((resolve, reject) => {
-            q.push({ fn, resolve, reject });
-            runNext();
-          });
-        },
-        clear() {
-          q.length = 0;
-        },
-      };
     }
 
     function getDecodeConcurrency() {
