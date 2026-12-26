@@ -257,12 +257,30 @@
       font-size: 24px;
     }
 
-    .tile.broken img {
+    .tile.broken img,
+    .thumb img:not([src]) {
       display: none;
     }
 
     .tile.broken .thumb::after {
       content: "!";
+    }
+
+    .tile.video::after {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 48px;
+      height: 48px;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      border-radius: 50%;
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M9 6.5v11l9-5.5z'/%3E%3C/svg%3E")
+        center / 30px no-repeat,
+        rgba(0, 0, 0, 0.6);
+      content: "";
+      transform: translate(-50%, -50%);
+      pointer-events: none;
     }
 
     #drop {
@@ -370,6 +388,28 @@
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
+    }
+
+    .viewer-scroll.video {
+      padding-bottom: 36px; /* Keeps the player controls clear of the info line. */
+      cursor: default;
+    }
+
+    .viewer-scroll video {
+      max-width: 100%;
+      max-height: 100%;
+      outline: none;
+    }
+
+    .viewer-note {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      padding: 10px 16px;
+      border-radius: var(--radius);
+      background: rgba(24, 26, 31, 0.9);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
     }
 
     .viewer-scroll.one {
@@ -492,15 +532,18 @@
     </div>
   </header>
 
-  <main id="grid" class="grid hidden" aria-label="Images"></main>
+  <main id="grid" class="grid hidden" aria-label="Images and videos"></main>
 
   <div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-label="Image viewer">
     <div id="viewerScroll" class="viewer-scroll fit">
       <img id="viewerImg" alt="" draggable="false">
+      <!-- With preload="metadata", Firefox gets stuck when a local video is played. -->
+      <video id="viewerVideo" class="hidden" controls playsinline preload="auto"></video>
     </div>
+    <div id="viewerNote" class="viewer-note hidden" role="status"></div>
     <div class="hud">
       <div id="viewerInfo" class="viewer-info"></div>
-      <div class="viewer-hints">L-click: zoom | R-click: back | Esc: reset</div>
+      <div class="viewer-hints">L-click: zoom | Space: play video | R-click: back | Esc: reset</div>
     </div>
   </div>
 
@@ -527,6 +570,8 @@
     const elViewer = document.getElementById("viewer");
     const elViewerScroll = document.getElementById("viewerScroll");
     const elViewerImg = document.getElementById("viewerImg");
+    const elViewerVideo = /** @type {HTMLVideoElement} */ (document.getElementById("viewerVideo"));
+    const elViewerNote = document.getElementById("viewerNote");
     const elViewerInfo = document.getElementById("viewerInfo");
 
     const ZIP_RE = /\.zip$/i;
@@ -534,12 +579,13 @@
     const ROW_HEIGHT_KEY = "zipview.rowHeight";
     const GUESSED_RATIO = 3 / 2;
     const IMAGE_RE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+    const VIDEO_RE = /\.(mp4|m4v|mov|webm|ogv)$/i;
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
     const state = {
-      archives: /** @type {Array<{name: string, path: string, file: File}>} */ ([]),
+      archives: /** @type {Array<{name: string, path: string, file?: File, videos?: Array<{path: string, file: File}>}>} */ ([]),
       archiveIndex: -1,
-      images: /** @type {Array<{name: string, type: string, method: number, flags: number, compressedSize: number, headerOffset: number, ratio: number, thumbUrl: string | null, thumbState: "idle" | "busy" | "done", thumbPx: number, previewTried: boolean}>} */ ([]),
+      images: /** @type {Array<{name: string, type: string, isVideo: boolean, file?: File, method: number, flags: number, compressedSize: number, headerOffset: number, ratio: number, thumbUrl: string | null, thumbState: "idle" | "busy" | "done", thumbPx: number, previewTried: boolean}>} */ ([]),
       rowHeight: loadRowHeight(),
       anchor: /** @type {{tile: Element, top: number, scrollY: number} | null} */ (null),
       thumbs: createThumbScheduler(),
@@ -616,7 +662,10 @@
       }
 
       if (state.viewerIndex != null) {
-        if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        if (e.key === " " && state.images[state.viewerIndex].isVideo) {
+          e.preventDefault();
+          toggleVideo();
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
           e.preventDefault();
           navigateImage(-1);
         } else if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === " ") {
@@ -663,6 +712,7 @@
 
     elViewer.addEventListener("click", (e) => {
       if (state.viewerIndex == null || state.viewerMode !== "fit" || !state.viewerUrl) return;
+      if (state.images[state.viewerIndex].isVideo) return;
       const imgRect = elViewerImg.getBoundingClientRect();
       const relX = clamp((e.clientX - imgRect.left) / imgRect.width, 0, 1);
       const relY = clamp((e.clientY - imgRect.top) / imgRect.height, 0, 1);
@@ -684,6 +734,15 @@
       safeExitPointerLock();
       if (state.viewerMode === "one") setViewerMode("fit");
       else closeViewer();
+    });
+
+    elViewerVideo.addEventListener("error", () => {
+      if (elViewerVideo.hasAttribute("src")) setViewerNote("This browser can't play this video.");
+    });
+
+    // With an unsupported video codec, some browsers play just the sound.
+    elViewerVideo.addEventListener("loadedmetadata", () => {
+      if (!elViewerVideo.videoWidth) setViewerNote("This browser can't show the picture of this video.");
     });
 
     elViewerImg.addEventListener("dragstart", (e) => e.preventDefault());
@@ -728,7 +787,7 @@
           const handle = await window.showDirectoryPicker();
           setDropStatus(`Scanning "${handle.name}"...`);
           const archives = [];
-          await collectZipsFromHandle(handle, "", archives);
+          await collectFilesFromHandle(handle, "", archives);
           await loadArchives(archives, handle.name);
           return;
         } catch (err) {
@@ -757,22 +816,26 @@
     }
 
     async function loadArchives(archives, label) {
-      const zips = archives
-        .filter((archive) => archive && ZIP_RE.test(archive.name || archive.path || ""))
-        .sort((a, b) => collator.compare(a.path, b.path));
+      const sorted = [...archives].sort((a, b) => collator.compare(a.path, b.path));
+      const zips = sorted.filter((archive) => ZIP_RE.test(archive.name));
+      const videos = sorted.filter((archive) => VIDEO_RE.test(archive.name));
 
-      if (!zips.length) {
-        setDropStatus("No .zip files found.");
-        setBarStatus("No .zip files found.");
+      if (!sorted.length) {
+        setDropStatus("No ZIPs or videos found.");
+        setBarStatus("No ZIPs or videos found.");
         elDrop.classList.remove("loading");
         return;
       }
 
       hardReset({ keepOverlayVisible: true });
       state.archives = zips;
+      if (videos.length) {
+        const name = `Videos (${videos.length})`;
+        state.archives.push({ name, path: name, videos });
+      }
       state.archiveIndex = -1;
       updateArchiveControls();
-      setDropStatus(`${label}: found ${zips.length} ZIP${zips.length === 1 ? "" : "s"}.`);
+      setDropStatus(`${label}: found ${countOf(zips.length, "ZIP")}, ${countOf(videos.length, "video")}.`);
       await loadArchive(0);
     }
 
@@ -785,6 +848,16 @@
 
       clearCurrentImages();
       updateArchiveControls();
+
+      if (archive.videos) {
+        const videos = archive.videos.map(({ path, file }) => ({
+          name: path, file, type: "", isVideo: true, method: 0, flags: 0, compressedSize: 0, headerOffset: 0,
+          ratio: GUESSED_RATIO, thumbUrl: null, thumbState: "idle", thumbPx: 0, previewTried: true,
+        }));
+        showImages(videos, `${countOf(videos.length, "video")} in the folder`);
+        return;
+      }
+
       showBusy(`Reading "${archive.path}" (${formatBytes(archive.file.size)})...`);
 
       let entries;
@@ -800,7 +873,7 @@
       const images = entries
         .filter((entry) => isSupportedImageName(entry.name) && entry.size > 0)
         .sort((a, b) => collator.compare(a.name, b.name))
-        .map((entry) => ({ ...entry, type: mimeFromName(entry.name), ratio: GUESSED_RATIO, thumbUrl: null, thumbState: "idle", thumbPx: 0, previewTried: false }));
+        .map((entry) => ({ ...entry, type: mimeFromName(entry.name), isVideo: false, ratio: GUESSED_RATIO, thumbUrl: null, thumbState: "idle", thumbPx: 0, previewTried: false }));
 
       if (!images.length) {
         showLoadError("No supported images found in this ZIP.");
@@ -815,13 +888,23 @@
       if (myToken !== state.loadToken) return;
       firstRatios.then(() => readRatios(archive.file, images, firstScreen, images.length, myToken));
 
+      const { videos } = state.archives[state.archives.length - 1];
+      const alsoVideos = videos ? `, and ${countOf(videos.length, "video")} in the folder` : "";
+      showImages(images, `${countOf(images.length, "image")} in ${archive.path}${alsoVideos}`);
+    }
+
+    function countOf(count, noun) {
+      return `${count} ${noun}${count === 1 ? "" : "s"}`;
+    }
+
+    function showImages(images, status) {
       state.images = images;
       elDrop.classList.remove("loading");
       elDrop.classList.add("hidden");
       elBar.classList.remove("hidden");
       elGrid.classList.remove("hidden");
       updateArchiveControls();
-      setBarStatus(`${images.length} image${images.length === 1 ? "" : "s"} in ${archive.path}`);
+      setBarStatus(status);
       renderGrid();
     }
 
@@ -856,6 +939,10 @@
         tile.className = "tile";
         tile.dataset.index = String(i);
         tile.title = info.name;
+        if (info.isVideo) {
+          tile.classList.add("video");
+          tile.setAttribute("aria-label", `Video: ${info.name}`);
+        }
         applyRatio(tile, info);
 
         const thumb = document.createElement("div");
@@ -965,6 +1052,7 @@
       const near = new Set();
       let observers = [];
       let active = 0;
+      let activeVideos = 0;
       let px = 0;
       let previewBudget = 0;
 
@@ -991,13 +1079,22 @@
             runPreview(infoOf(tile), tile);
             continue;
           }
-          const next = first(pending);
+          const next = nextThumb(visible) || nextThumb(near);
           if (!next) return;
           visible.delete(next);
           near.delete(next);
           const info = infoOf(next);
           if (needsThumb(info)) runThumb(info, next);
         }
+      }
+
+      // Videos are slow, so they may not take all the slots.
+      function nextThumb(pending) {
+        for (const tile of pending) {
+          const info = infoOf(tile);
+          if (activeVideos < 2 || !info || !info.isVideo) return tile;
+        }
+        return null;
       }
 
       function nextPreview(pending) {
@@ -1031,10 +1128,13 @@
       async function runThumb(info, tile) {
         const { file } = state.archives[state.archiveIndex];
         active++;
+        if (info.isVideo) activeVideos++;
         info.thumbState = "busy";
         info.thumbPx = px;
         try {
-          const thumb = await pool.run("makeThumbBlob", file, info, px);
+          const thumb = info.isVideo
+            ? await makeVideoThumb(info, px)
+            : await pool.run("makeThumbBlob", file, info, px);
           info.thumbState = "done";
           if (infoOf(tile) === info) {
             setRatio(info, thumb.ratio);
@@ -1045,10 +1145,12 @@
         } catch {
           info.thumbState = "done";
           info.thumbPx = Infinity;
-          tile.classList.add("broken");
+          // A video without a still can perhaps be played, so it just keeps its play badge.
+          if (!info.isVideo) tile.classList.add("broken");
           tile.querySelector(".thumb")?.classList.remove("skeleton");
         } finally {
           active--;
+          if (info.isVideo) activeVideos--;
           pump();
         }
       }
@@ -1081,8 +1183,40 @@
       };
     }
 
-    function first(set) {
-      return set.values().next().value;
+    function videoUrl({ file }) {
+      // Browsers may reject QuickTime by its type, though they can often play it.
+      return URL.createObjectURL(/\.mov$/i.test(file.name) ? file.slice(0, file.size, "video/mp4") : file);
+    }
+
+    // Grabs a still from near the start of a video, without ever playing it.
+    async function makeVideoThumb(info, px) {
+      const url = videoUrl(info);
+      const video = document.createElement("video");
+      const until = (event) => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Video timed out")), 10000);
+        const settle = (done) => (value) => { clearTimeout(timer); done(value); };
+        video.addEventListener(event, settle(resolve), { once: true });
+        video.addEventListener("error", settle(() => reject(new Error("Unsupported video"))), { once: true });
+      });
+
+      try {
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = "auto";
+        const loaded = until("loadeddata");
+        video.src = url;
+        await loaded;
+        if (!video.videoWidth) throw new Error("No picture");
+        // The very first frame is often black.
+        const seeked = until("seeked");
+        video.currentTime = Number.isFinite(video.duration) ? Math.min(1, video.duration / 10) : 0;
+        await seeked;
+        return await drawThumb(video, video.videoWidth, video.videoHeight, px, 1);
+      } finally {
+        video.removeAttribute("src");
+        video.load();
+        URL.revokeObjectURL(url);
+      }
     }
 
     // Runs thumbnail jobs in workers, or on the main thread where they are unavailable.
@@ -1183,14 +1317,14 @@
       try {
         while (state.viewerIndex != null) {
           const idx = state.viewerIndex;
+          const info = state.images[idx];
           const item = loadViewerImage(idx);
           await item.ready;
           if (item.dropped) continue;
 
           if (state.viewerUrl !== item.url || !item.url) {
             state.viewerUrl = item.url;
-            if (item.url) elViewerImg.src = item.url;
-            else elViewerImg.removeAttribute("src");
+            showInViewer(item, info);
             if (state.viewerMode === "one") {
               scheduleOneToOneLayout(() => centerOneToOneView());
             }
@@ -1211,6 +1345,40 @@
       }
     }
 
+    function showInViewer(item, info) {
+      const shown = info.isVideo ? elViewerVideo : elViewerImg;
+      const other = info.isVideo ? elViewerImg : elViewerVideo;
+      unloadMedia(other);
+      other.classList.add("hidden");
+      shown.classList.remove("hidden");
+      elViewerScroll.classList.toggle("video", info.isVideo);
+      setViewerNote("");
+
+      if (info.isVideo) {
+        if (info.thumbUrl) elViewerVideo.poster = info.thumbUrl;
+        else elViewerVideo.removeAttribute("poster");
+      }
+      if (item.url) shown.src = item.url;
+      else unloadMedia(shown);
+    }
+
+    function unloadMedia(el) {
+      if (!el.hasAttribute("src")) return;
+      el.removeAttribute("src");
+      if (el === elViewerVideo) elViewerVideo.load();
+    }
+
+    function setViewerNote(message) {
+      elViewerNote.textContent = message;
+      elViewerNote.classList.toggle("hidden", !message);
+    }
+
+    function toggleVideo() {
+      if (!elViewerVideo.hasAttribute("src")) return;
+      if (elViewerVideo.paused) elViewerVideo.play().catch(() => {});
+      else elViewerVideo.pause();
+    }
+
     function loadViewerImage(idx) {
       let item = state.viewerCache.get(idx);
       if (item) return item;
@@ -1220,6 +1388,10 @@
       item = { url: null, img: new Image(), ready: Promise.resolve(), dropped: false };
       item.ready = (async () => {
         try {
+          if (info.isVideo) {
+            item.url = videoUrl(info);
+            return;
+          }
           const blob = await readEntryBlob(file, info);
           if (item.dropped) return;
           item.url = URL.createObjectURL(blob);
@@ -1382,13 +1554,17 @@
       if (newIndex >= state.images.length) newIndex = 0;
 
       state.viewerIndex = newIndex;
+      elViewerVideo.pause();
+      if (state.images[newIndex].isVideo) setViewerMode("fit");
       updateViewerInfo();
       pumpViewer();
     }
 
     function closeViewer() {
       safeExitPointerLock();
-      elViewerImg.removeAttribute("src");
+      unloadMedia(elViewerImg);
+      unloadMedia(elViewerVideo);
+      setViewerNote("");
       state.viewerUrl = null;
       for (const key of [...state.viewerCache.keys()]) dropViewerImage(key);
       state.viewerIndex = null;
@@ -1621,8 +1797,8 @@
       }[orientation];
       if (transform) ctx.setTransform(...transform);
 
-      const srcWidth = src.displayWidth || src.width;
-      const srcHeight = src.displayHeight || src.height;
+      const srcWidth = src.displayWidth || src.videoWidth || src.width;
+      const srcHeight = src.displayHeight || src.videoHeight || src.height;
       ctx.drawImage(
         src,
         (srcWidth - width) / 2, (srcHeight - height) / 2, width, height,
@@ -1834,7 +2010,7 @@
       await Promise.all(handlePromises.map(async (promise) => {
         try {
           const handle = await promise;
-          if (handle) await collectZipsFromHandle(handle, "", handleArchives);
+          if (handle) await collectFilesFromHandle(handle, "", handleArchives);
           else complete = false;
         } catch {
           complete = false;
@@ -1844,7 +2020,7 @@
 
       // Some file:// folder drops are only readable through one of the APIs, so merge them.
       const entryArchives = [];
-      await Promise.all(entries.map((entry) => collectZipsFromEntry(entry, "", entryArchives)));
+      await Promise.all(entries.map((entry) => collectFilesFromEntry(entry, "", entryArchives)));
       return dedupeArchives([...handleArchives, ...entryArchives, ...fileArchives]);
     }
 
@@ -1861,11 +2037,11 @@
       catch { return null; }
     }
 
-    async function collectZipsFromEntry(entry, parentPath, archives) {
+    async function collectFilesFromEntry(entry, parentPath, archives) {
       const path = parentPath ? `${parentPath}/${entry.name}` : entry.name;
 
       if (entry.isFile) {
-        if (!ZIP_RE.test(entry.name) || isSkippableMacJunk(path)) return;
+        if (!isWantedFile(path)) return;
         try {
           const file = await fileFromEntry(entry);
           archives.push({ name: entry.name, path, file });
@@ -1887,7 +2063,7 @@
           break;
         }
         if (!entries.length) break;
-        await Promise.all(entries.map((child) => collectZipsFromEntry(child, path, archives)));
+        await Promise.all(entries.map((child) => collectFilesFromEntry(child, path, archives)));
       }
     }
 
@@ -1903,11 +2079,11 @@
       });
     }
 
-    async function collectZipsFromHandle(handle, parentPath, archives) {
+    async function collectFilesFromHandle(handle, parentPath, archives) {
       const path = parentPath ? `${parentPath}/${handle.name}` : handle.name;
 
       if (handle.kind === "file") {
-        if (!ZIP_RE.test(handle.name) || isSkippableMacJunk(path)) return;
+        if (!isWantedFile(path)) return;
         try {
           const file = await handle.getFile();
           archives.push({ name: handle.name, path, file });
@@ -1921,14 +2097,14 @@
 
       const pending = [];
       for await (const child of handle.values()) {
-        pending.push(collectZipsFromHandle(child, path, archives));
+        pending.push(collectFilesFromHandle(child, path, archives));
       }
       await Promise.all(pending);
     }
 
     function filesToArchives(files) {
       return files
-        .filter((file) => ZIP_RE.test(file.name) && !isSkippableMacJunk(file.webkitRelativePath || file.name))
+        .filter((file) => isWantedFile(file.webkitRelativePath || file.name))
         .map((file) => ({
           name: file.name,
           path: file.webkitRelativePath || file.name,
@@ -1946,6 +2122,10 @@
         out.push(archive);
       }
       return out;
+    }
+
+    function isWantedFile(path) {
+      return (ZIP_RE.test(path) || VIDEO_RE.test(path)) && !isSkippableMacJunk(path);
     }
 
     function isSkippableMacJunk(name) {
