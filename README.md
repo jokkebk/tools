@@ -29,14 +29,16 @@
 
 ### [zipview](zipview.html)
 
-Drop one or more ZIP files, or open a folder, and this browser-only ZIP Image Viewer indexes archives locally without uploading anything. It reads only the ZIP directory up front and extracts each image on demand, so even huge archives open almost instantly. Previews embedded in camera JPEGs show up first, then proper thumbnails are built in background workers as they scroll into view, and the viewer preloads just the neighbouring images. The fullscreen viewer supports fit and clicked-position 1:1 zoom, pointer-lock panning, wheel or keyboard image navigation, and explicit archive switching for folders with multiple ZIPs.
+Drop one or more ZIP files, or open a folder, and this browser-only ZIP Image Viewer indexes archives locally without uploading anything. It reads only the ZIP directory up front and extracts each image on demand, so even huge archives open almost instantly. Previews embedded in camera JPEGs show up first, then proper thumbnails are built in background workers as they scroll into view, and the viewer preloads just the neighbouring images. The grid shows whole images in equal-height rows, at an adjustable size that the browser remembers. Videos lying next to the ZIPs in a folder are listed as a set of their own, as stills with a play badge, and never start by themselves. The fullscreen viewer supports fit and clicked-position 1:1 zoom, pointer-lock panning, wheel or keyboard image navigation, and explicit archive switching for folders with multiple ZIPs.
 
-> last updated: 2026-12-22 22:59:43
-> Zipview: show embedded JPEG previews before full thumbnails
+> last updated: 2026-12-26 13:50:57
+> Zipview: list a folder's loose videos as their own set
+> 
+> Opening a folder now also picks up videos next to the ZIPs. They show as stills with a play badge and play only on request.
 > 
 > Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 >
-> [view commit](https://github.com/jokkebk/tools/commit/f9cddd4f9b18d305242825604adc71f033cce276)
+> [view commit](https://github.com/jokkebk/tools/commit/585367b39ca47e7d0b4945a067e43303ce77222a)
 
 ### [iceflowers](iceflowers.html)
 

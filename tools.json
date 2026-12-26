@@ -149,9 +149,9 @@
     },
     "zipview.html": {
       "last_commit": {
-        "hash": "f9cddd4f9b18d305242825604adc71f033cce276",
-        "date": "2026-12-22T22:59:43+02:00",
-        "message": "Zipview: show embedded JPEG previews before full thumbnails\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+        "hash": "585367b39ca47e7d0b4945a067e43303ce77222a",
+        "date": "2026-12-26T13:50:57+02:00",
+        "message": "Zipview: list a folder's loose videos as their own set\n\nOpening a folder now also picks up videos next to the ZIPs. They show as stills with a play badge and play only on request.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
       }
     }
   }
