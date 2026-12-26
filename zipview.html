@@ -16,8 +16,8 @@
       --border-soft: rgba(255, 255, 255, 0.10);
       --accent: #63d2c6;
       --danger: #ff8f8f;
-      --gap: 12px;
-      --tile-min: 180px;
+      --gap: 8px;
+      --row-height: 200px;
       --radius: 8px;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
@@ -32,6 +32,10 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
+    }
+
+    html {
+      overflow-anchor: none; /* relayout() keeps the scroll position. */
     }
 
     body.viewer-open {
@@ -82,6 +86,7 @@
     }
 
     .status {
+      flex: 1;
       min-width: 0;
       overflow: hidden;
       color: var(--muted);
@@ -137,37 +142,62 @@
       color: var(--text);
     }
 
+    .size-control {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .size-control input {
+      width: 110px;
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
     .icon-button {
       width: 36px;
       padding: 0;
     }
 
+    /* Width, basis and growth are all proportional to --ratio, so every tile in a
+       row ends up with the same height. Rows fill the width by growing a bit. */
     .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(var(--tile-min), 1fr));
+      display: flex;
+      flex-wrap: wrap;
       gap: var(--gap);
-      align-items: start;
-      padding: 12px;
+      align-items: flex-start;
+      padding: var(--gap);
+    }
+
+    .grid::after {
+      flex: 1000000 0 0;
+      content: ""; /* Keeps the last row from stretching. */
     }
 
     .tile {
-      display: flex;
-      flex-direction: column;
+      --width: calc(var(--ratio) * var(--row-height));
+      position: relative;
+      flex: var(--ratio) 1 var(--width);
       overflow: hidden;
       min-width: 0;
+      max-width: calc(1.75 * var(--width));
+      min-height: 0;
+      aspect-ratio: var(--ratio);
       padding: 0;
-      border: 1px solid var(--border-soft);
-      border-radius: var(--radius);
+      border: 0;
+      border-radius: 4px;
       background: var(--panel);
       color: inherit;
       content-visibility: auto;
-      contain-intrinsic-size: 230px 230px;
       cursor: pointer;
-      text-align: left;
     }
 
     .tile:hover {
-      border-color: var(--border);
+      outline: 2px solid var(--border);
     }
 
     .tile:active {
@@ -180,10 +210,9 @@
     }
 
     .thumb {
-      position: relative;
-      width: 100%;
+      position: absolute;
+      inset: 0;
       overflow: hidden;
-      aspect-ratio: 1 / 1;
       background: #0f1116;
     }
 
@@ -191,7 +220,7 @@
       display: block;
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
       user-select: none;
       -webkit-user-drag: none;
     }
@@ -220,21 +249,20 @@
       100% { transform: translateX(65%); }
     }
 
-    .label {
-      overflow: hidden;
-      padding: 8px 10px 10px;
-      color: var(--muted);
-      font-size: 12px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
     .tile.broken .thumb {
+      display: grid;
+      place-items: center;
       background: #2c1d20;
+      color: var(--danger);
+      font-size: 24px;
     }
 
-    .tile.broken .label {
-      color: var(--danger);
+    .tile.broken img {
+      display: none;
+    }
+
+    .tile.broken .thumb::after {
+      content: "!";
     }
 
     #drop {
@@ -411,10 +439,6 @@
     }
 
     @media (max-width: 520px) {
-      :root {
-        --tile-min: 140px;
-      }
-
       .drop-title {
         font-size: 24px;
       }
@@ -454,6 +478,7 @@
     <div class="bar-left">
       <span class="title">ZIP Image Viewer</span>
       <span id="status" class="status"></span>
+      <label class="size-control">Size <input id="sizeInput" type="range" min="80" max="400" step="10" aria-label="Thumbnail size"></label>
     </div>
     <div class="bar-right">
       <button id="barOpenZipBtn" type="button">Open ZIP</button>
@@ -489,6 +514,7 @@
 
     const elBar = document.getElementById("bar");
     const elStatus = document.getElementById("status");
+    const elSizeInput = /** @type {HTMLInputElement} */ (document.getElementById("sizeInput"));
     const elBarOpenZipBtn = document.getElementById("barOpenZipBtn");
     const elBarOpenFolderBtn = document.getElementById("barOpenFolderBtn");
     const elArchiveControls = document.getElementById("archiveControls");
@@ -505,13 +531,17 @@
 
     const ZIP_RE = /\.zip$/i;
     const WHEEL_STEP_MS = 60;
+    const ROW_HEIGHT_KEY = "zipview.rowHeight";
+    const GUESSED_RATIO = 3 / 2;
     const IMAGE_RE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
     const state = {
       archives: /** @type {Array<{name: string, path: string, file: File}>} */ ([]),
       archiveIndex: -1,
-      images: /** @type {Array<{name: string, type: string, method: number, flags: number, compressedSize: number, headerOffset: number, thumbUrl: string | null, thumbState: "idle" | "busy" | "done", previewTried: boolean}>} */ ([]),
+      images: /** @type {Array<{name: string, type: string, method: number, flags: number, compressedSize: number, headerOffset: number, ratio: number, thumbUrl: string | null, thumbState: "idle" | "busy" | "done", thumbPx: number, previewTried: boolean}>} */ ([]),
+      rowHeight: loadRowHeight(),
+      anchor: /** @type {{tile: Element, top: number, scrollY: number} | null} */ (null),
       thumbs: createThumbScheduler(),
       viewerIndex: /** @type {number | null} */ (null),
       viewerMode: /** @type {"fit" | "one"} */ ("fit"),
@@ -522,6 +552,19 @@
       loadToken: 0,
       pointerLocked: false,
     };
+
+    elSizeInput.value = String(state.rowHeight);
+    applyRowHeight();
+
+    elSizeInput.addEventListener("input", () => {
+      state.rowHeight = Number(elSizeInput.value);
+      relayout(applyRowHeight);
+    });
+
+    elSizeInput.addEventListener("change", () => {
+      try { localStorage.setItem(ROW_HEIGHT_KEY, String(state.rowHeight)); } catch {}
+      if (state.images.length) state.thumbs.start(elGrid.children);
+    });
 
     elOpenZipBtn.addEventListener("click", openZipPicker);
     elBarOpenZipBtn.addEventListener("click", openZipPicker);
@@ -551,7 +594,7 @@
 
     window.addEventListener("keydown", (e) => {
       const target = /** @type {HTMLElement | null} */ (e.target);
-      const typing = target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
+      const typing = target && target !== elSizeInput && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
 
       if (e.key === "Escape") {
         e.preventDefault();
@@ -666,7 +709,10 @@
       elViewerScroll.scrollTop += e.movementY;
     });
 
+    window.addEventListener("scroll", updateAnchor, { passive: true });
+
     window.addEventListener("resize", () => {
+      relayout();
       if (state.viewerMode === "one") {
         scheduleOneToOneLayout(() => centerOneToOneView());
       }
@@ -754,12 +800,20 @@
       const images = entries
         .filter((entry) => isSupportedImageName(entry.name) && entry.size > 0)
         .sort((a, b) => collator.compare(a.name, b.name))
-        .map((entry) => ({ ...entry, type: mimeFromName(entry.name), thumbUrl: null, thumbState: "idle", previewTried: false }));
+        .map((entry) => ({ ...entry, type: mimeFromName(entry.name), ratio: GUESSED_RATIO, thumbUrl: null, thumbState: "idle", thumbPx: 0, previewTried: false }));
 
       if (!images.length) {
         showLoadError("No supported images found in this ZIP.");
         return;
       }
+
+      // The ZIP directory has no image sizes. Read enough of them to lay out the
+      // first screen, unless the disk is slow, and the rest in the background.
+      const firstScreen = Math.ceil((innerWidth * innerHeight) / state.rowHeight ** 2) + 10;
+      const firstRatios = readRatios(archive.file, images, 0, firstScreen, myToken);
+      await Promise.race([firstRatios, new Promise((resolve) => setTimeout(resolve, 400))]);
+      if (myToken !== state.loadToken) return;
+      firstRatios.then(() => readRatios(archive.file, images, firstScreen, images.length, myToken));
 
       state.images = images;
       elDrop.classList.remove("loading");
@@ -802,6 +856,7 @@
         tile.className = "tile";
         tile.dataset.index = String(i);
         tile.title = info.name;
+        applyRatio(tile, info);
 
         const thumb = document.createElement("div");
         thumb.className = "thumb skeleton";
@@ -811,17 +866,92 @@
         img.decoding = "async";
         thumb.appendChild(img);
 
-        const label = document.createElement("div");
-        label.className = "label";
-        label.textContent = baseName(info.name);
-
-        tile.append(thumb, label);
+        tile.append(thumb);
         frag.appendChild(tile);
       }
 
       elGrid.appendChild(frag);
+      updateAnchor();
 
-      state.thumbs.start(elGrid.querySelectorAll(".tile"));
+      state.thumbs.start(elGrid.children);
+    }
+
+    function loadRowHeight() {
+      let saved = 0;
+      try { saved = Number(localStorage.getItem(ROW_HEIGHT_KEY)); } catch {}
+      if (saved > 0) return clamp(saved, Number(elSizeInput.min), Number(elSizeInput.max));
+      return innerWidth <= 520 ? 110 : 200;
+    }
+
+    function applyRowHeight() {
+      elGrid.style.setProperty("--row-height", `${state.rowHeight}px`);
+    }
+
+    function applyRatio(tile, info) {
+      // Very tall strips get some empty space instead of an unclickable sliver.
+      tile.style.setProperty("--ratio", Math.max(info.ratio, 0.35).toFixed(4));
+    }
+
+    // Reads the shapes of images[start...end] in order, so that rows settle from the top.
+    async function readRatios(file, images, start, end, token) {
+      const last = Math.min(end, images.length);
+      let next = start;
+      const run = async () => {
+        while (next < last && token === state.loadToken) {
+          const info = images[next++];
+          const ratio = await readImageRatio(file, info).catch(() => null);
+          // A finished thumbnail already knows the real shape.
+          if (ratio && info.thumbState !== "done") setRatio(info, ratio);
+        }
+      };
+      await Promise.all(Array.from({ length: 6 }, run));
+    }
+
+    const changedRatios = new Set();
+    let ratioTimer = 0;
+
+    function setRatio(info, ratio) {
+      if (Math.abs(ratio / info.ratio - 1) < 0.02) return;
+      info.ratio = ratio;
+      changedRatios.add(info);
+      if (!ratioTimer) ratioTimer = setTimeout(flushRatios, 100);
+    }
+
+    function flushRatios() {
+      ratioTimer = 0;
+      if (elGrid.children.length) {
+        relayout(() => {
+          state.images.forEach((info, i) => {
+            if (changedRatios.has(info)) applyRatio(elGrid.children[i], info);
+          });
+        });
+      }
+      changedRatios.clear();
+    }
+
+    // Remembers the first tile in view, so that relayout() can keep it in place.
+    function updateAnchor() {
+      if (state.anchor && state.anchor.scrollY === scrollY) return;
+      const tiles = elGrid.children;
+      state.anchor = null;
+      if (!tiles.length || scrollY <= 0) return;
+      const top = elBar.offsetHeight;
+      let low = 0;
+      let high = tiles.length - 1;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (tiles[mid].getBoundingClientRect().bottom > top) high = mid;
+        else low = mid + 1;
+      }
+      state.anchor = { tile: tiles[low], top: tiles[low].getBoundingClientRect().top, scrollY };
+    }
+
+    function relayout(change) {
+      if (change) change();
+      const { anchor } = state;
+      if (!anchor || !anchor.tile.isConnected) return;
+      scrollBy(0, anchor.tile.getBoundingClientRect().top - anchor.top);
+      anchor.scrollY = scrollY;
     }
 
     // Generates thumbnails for tiles near the viewport, on-screen tiles first.
@@ -842,13 +972,16 @@
         for (const entry of entries) {
           const tile = /** @type {HTMLElement} */ (entry.target);
           const info = state.images[Number(tile.dataset.index)];
-          if (entry.isIntersecting && info && info.thumbState === "idle") pending.add(tile);
+          if (entry.isIntersecting && needsThumb(info)) pending.add(tile);
           else pending.delete(tile);
         }
         pump();
       }, { rootMargin });
 
       const infoOf = (tile) => state.images[Number(tile.dataset.index)];
+
+      // Also true for thumbnails that have become too small for the current size.
+      const needsThumb = (info) => Boolean(info) && info.thumbState !== "busy" && info.thumbPx * 1.25 < px;
 
       function pump() {
         while (active < concurrency) {
@@ -863,7 +996,7 @@
           visible.delete(next);
           near.delete(next);
           const info = infoOf(next);
-          if (info && info.thumbState === "idle") runThumb(info, next);
+          if (needsThumb(info)) runThumb(info, next);
         }
       }
 
@@ -882,10 +1015,10 @@
         previewBudget--;
         active++;
         try {
-          const blob = await pool.run("makePreviewBlob", file, info, px);
-          if (blob && infoOf(tile) === info) {
+          const preview = await pool.run("makePreviewBlob", file, info, px);
+          if (preview && infoOf(tile) === info) {
             previewBudget = Infinity;
-            if (info.thumbState !== "done") await setThumb(info, tile, blob);
+            if (info.thumbState !== "done") await setThumb(info, tile, preview.blob);
           }
         } catch {
           // The real thumbnail reports broken images.
@@ -899,17 +1032,31 @@
         const { file } = state.archives[state.archiveIndex];
         active++;
         info.thumbState = "busy";
+        info.thumbPx = px;
         try {
-          const blob = await pool.run("makeThumbBlob", file, info, px);
+          const thumb = await pool.run("makeThumbBlob", file, info, px);
           info.thumbState = "done";
-          if (infoOf(tile) === info) await setThumb(info, tile, blob);
+          if (infoOf(tile) === info) {
+            setRatio(info, thumb.ratio);
+            await setThumb(info, tile, thumb.blob);
+            // The size may have changed meanwhile, so have the observers check again.
+            if (needsThumb(info)) observe(tile);
+          }
         } catch {
           info.thumbState = "done";
+          info.thumbPx = Infinity;
           tile.classList.add("broken");
           tile.querySelector(".thumb")?.classList.remove("skeleton");
         } finally {
           active--;
           pump();
+        }
+      }
+
+      function observe(tile) {
+        for (const observer of observers) {
+          observer.unobserve(tile);
+          observer.observe(tile);
         }
       }
 
@@ -924,14 +1071,12 @@
         stop,
         start(tiles) {
           stop();
-          const width = tiles[0].getBoundingClientRect().width || 200;
           // Give up on previews if the first few JPEGs of the archive have none.
           previewBudget = 8;
-          px = Math.round(clamp(Math.round(width), 140, 360) * (window.devicePixelRatio || 1));
+          // Rows are usually somewhat higher than the target height.
+          px = Math.round(state.rowHeight * 1.2 * (window.devicePixelRatio || 1));
           observers = [track(visible, "0px"), track(near, "400px")];
-          for (const tile of tiles) {
-            for (const observer of observers) observer.observe(tile);
-          }
+          for (const tile of tiles) observe(tile);
         },
       };
     }
@@ -952,12 +1097,12 @@
         if (!url) {
           const fns = [
             readEntryBlob, entryDataStart, makeThumbBlob, decodeForThumb, jpegSize, createImageBitmapSafe,
-            makePreviewBlob, readEntryHead, findExifPreview, drawSquare, canvasToBlob,
+            makePreviewBlob, readEntryHead, readExif, drawThumb, canvasToBlob,
           ];
           const source = `${fns.join("\n")}
             const jobs = { makeThumbBlob, makePreviewBlob };
             onmessage = async ({ data: { job, file, entry, px } }) => {
-              try { postMessage({ blob: await jobs[job](file, entry, px) }); }
+              try { postMessage({ result: await jobs[job](file, entry, px) }); }
               catch (err) { postMessage({ error: String(err) }); }
             };`;
           url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
@@ -970,7 +1115,7 @@
         worker.onmessage = ({ data }) => {
           idle.push(worker);
           if (data.error) reject(new Error(data.error));
-          else resolve(data.blob);
+          else resolve(data.result);
         };
         worker.onerror = (e) => {
           e.preventDefault();
@@ -1294,6 +1439,7 @@
       }
 
       state.images = [];
+      state.anchor = null;
       elGrid.textContent = "";
       elGrid.classList.add("hidden");
     }
@@ -1336,9 +1482,8 @@
       return 30 + header.getUint16(26, true) + header.getUint16(28, true);
     }
 
-    // Reads the first bytes of an entry, enough to cover the EXIF block of a JPEG.
-    async function readEntryHead(file, entry) {
-      const limit = 68 * 1024;
+    // Reads the first bytes of an entry, by default enough to cover the EXIF block of a JPEG.
+    async function readEntryHead(file, entry, limit = 68 * 1024) {
       if (entry.method === 0) {
         const buffer = await file.slice(entry.headerOffset, entry.headerOffset + limit).arrayBuffer();
         const start = entryDataStart(buffer, entry);
@@ -1365,24 +1510,24 @@
     // Returns a small thumbnail from the EXIF preview of a JPEG, or null.
     async function makePreviewBlob(file, entry, px) {
       const view = await readEntryHead(file, entry);
-      const preview = findExifPreview(view);
-      if (!preview) return null;
+      const exif = readExif(view);
+      if (!exif || !exif.preview) return null;
 
-      const bmp = await createImageBitmap(new Blob([preview.data], { type: "image/jpeg" }), { imageOrientation: "none" });
+      const bmp = await createImageBitmap(new Blob([exif.preview], { type: "image/jpeg" }), { imageOrientation: "none" });
       try {
         // Previews are often 4:3 with black bars, so crop to the shape of the real image.
-        const size = jpegSize(view) || preview.size;
+        const size = jpegSize(view) || exif.size;
         const ratio = size ? size.width / size.height : bmp.width / bmp.height;
         const width = Math.min(bmp.width, bmp.height * ratio);
         const height = Math.min(bmp.height, bmp.width / ratio);
-        const target = Math.min(px, Math.max(1, Math.round(Math.min(width, height))));
-        return await drawSquare(bmp, width, height, target, preview.orientation);
+        return await drawThumb(bmp, width, height, px, exif.orientation);
       } finally {
         bmp.close();
       }
     }
 
-    function findExifPreview(view) {
+    // Returns the orientation, pixel size and embedded preview of a JPEG, as available.
+    function readExif(view) {
       let pos = 2;
       if (view.byteLength < 4 || view.getUint16(0) !== 0xffd8) return null;
       while (pos + 10 <= view.byteLength && view.getUint8(pos) === 0xff) {
@@ -1407,26 +1552,30 @@
         return { tags, next: u32(offset + 2 + count * 12) };
       };
 
+      const exif = { orientation: 1, size: null, preview: null };
       try {
         const main = readIfd(u32(4));
-        if (!main.next) return null;
-        const { tags } = readIfd(main.next);
-        const start = tiff + tags.get(0x0201);
-        const length = tags.get(0x0202);
-        if (!(length > 0) || !(start + length <= view.byteLength) || view.getUint16(start) !== 0xffd8) return null;
+        exif.orientation = main.tags.get(0x0112) || 1;
 
-        let size = null;
         if (main.tags.has(0x8769)) {
-          const exif = readIfd(main.tags.get(0x8769)).tags;
-          const width = exif.get(0xa002);
-          const height = exif.get(0xa003);
-          if (width && height) size = { width, height };
+          const { tags } = readIfd(main.tags.get(0x8769));
+          const width = tags.get(0xa002);
+          const height = tags.get(0xa003);
+          if (width && height) exif.size = { width, height };
         }
-        const data = new Uint8Array(view.buffer, view.byteOffset + start, length);
-        return { data, size, orientation: main.tags.get(0x0112) || 1 };
+
+        if (main.next) {
+          const { tags } = readIfd(main.next);
+          const start = tiff + tags.get(0x0201);
+          const length = tags.get(0x0202);
+          if (length > 0 && start + length <= view.byteLength && view.getUint16(start) === 0xffd8) {
+            exif.preview = new Uint8Array(view.buffer, view.byteOffset + start, length);
+          }
+        }
       } catch {
-        return null; // Offsets pointed outside the data that was read.
+        // Offsets pointed outside the data that was read. Keep what was found.
       }
+      return exif;
     }
 
     async function makeThumbBlob(file, entry, px) {
@@ -1436,39 +1585,50 @@
       const height = src.displayHeight || src.height;
 
       try {
-        return await drawSquare(src, width, height, px, 1);
+        return await drawThumb(src, width, height, px, 1);
       } finally {
         src.close();
       }
     }
 
-    // Fills a px-sized square with the center of src, using only the centered
-    // width x height part of it, and applies an EXIF orientation.
-    async function drawSquare(src, width, height, px, orientation) {
+    // Draws the centered width x height part of src at most px high, applying an
+    // EXIF orientation. Returns the image and its shape.
+    async function drawThumb(src, width, height, px, orientation) {
+      const turned = orientation >= 5;
+      const shownWidth = turned ? height : width;
+      const shownHeight = turned ? width : height;
+      // Panoramas are limited by their width, as they don't fit a row at full height.
+      const scale = Math.min(1, px / shownHeight, (4 * px) / shownWidth);
+      const w = Math.max(1, Math.round(shownWidth * scale));
+      const h = Math.max(1, Math.round(shownHeight * scale));
+
       const canvas = (typeof OffscreenCanvas !== "undefined")
-        ? new OffscreenCanvas(px, px)
-        : Object.assign(document.createElement("canvas"), { width: px, height: px });
+        ? new OffscreenCanvas(w, h)
+        : Object.assign(document.createElement("canvas"), { width: w, height: h });
       const ctx = canvas.getContext("2d", { alpha: false });
       if (!ctx) throw new Error("No 2D canvas context");
 
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
       const transform = {
-        2: [-1, 0, 0, 1, px, 0],
-        3: [-1, 0, 0, -1, px, px],
-        4: [1, 0, 0, -1, 0, px],
+        2: [-1, 0, 0, 1, w, 0],
+        3: [-1, 0, 0, -1, w, h],
+        4: [1, 0, 0, -1, 0, h],
         5: [0, 1, 1, 0, 0, 0],
-        6: [0, 1, -1, 0, px, 0],
-        7: [0, -1, -1, 0, px, px],
-        8: [0, -1, 1, 0, 0, px],
+        6: [0, 1, -1, 0, w, 0],
+        7: [0, -1, -1, 0, w, h],
+        8: [0, -1, 1, 0, 0, h],
       }[orientation];
       if (transform) ctx.setTransform(...transform);
 
-      const crop = Math.min(width, height);
       const srcWidth = src.displayWidth || src.width;
       const srcHeight = src.displayHeight || src.height;
-      ctx.drawImage(src, (srcWidth - crop) / 2, (srcHeight - crop) / 2, crop, crop, 0, 0, px, px);
-      return canvasToBlob(canvas, "image/jpeg", 0.82);
+      ctx.drawImage(
+        src,
+        (srcWidth - width) / 2, (srcHeight - height) / 2, width, height,
+        0, 0, turned ? h : w, turned ? w : h,
+      );
+      return { blob: await canvasToBlob(canvas, "image/jpeg", 0.82), ratio: shownWidth / shownHeight };
     }
 
     // JPEGs can be decoded straight to n/8 size, which is several times faster
@@ -1526,6 +1686,55 @@
       return new Promise((resolve, reject) => {
         canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob failed"))), type, quality);
       });
+    }
+
+    // Returns width / height from the first bytes of an image, or null if they don't tell.
+    async function readImageRatio(file, entry) {
+      const isJpeg = entry.type === "image/jpeg";
+      const view = await readEntryHead(file, entry, isJpeg ? undefined : 4096);
+      if (!isJpeg) {
+        const size = imageSize(view);
+        return size && size.width > 0 && size.height > 0 ? size.width / size.height : null;
+      }
+      const exif = readExif(view);
+      const size = jpegSize(view) || (exif && exif.size);
+      if (!size) return null;
+      return exif && exif.orientation >= 5 ? size.height / size.width : size.width / size.height;
+    }
+
+    function imageSize(view) {
+      if (view.byteLength < 30) return null;
+      const magic = view.getUint32(0);
+      const u16 = (pos) => view.getUint16(pos, true);
+      const u24 = (pos) => u16(pos) | (view.getUint8(pos + 2) << 16);
+
+      if (magic === 0x89504e47) return { width: view.getUint32(16), height: view.getUint32(20) }; // PNG
+      if (magic === 0x47494638) return { width: u16(6), height: u16(8) }; // GIF8
+      if (magic >>> 16 === 0x424d && u16(14) >= 40) { // BMP, negative height means top-down
+        return { width: view.getInt32(18, true), height: Math.abs(view.getInt32(22, true)) };
+      }
+
+      if (magic === 0x52494646 && view.getUint32(8) === 0x57454250) { // RIFF, WEBP
+        const chunk = view.getUint32(12);
+        if (chunk === 0x56503858) return { width: u24(24) + 1, height: u24(27) + 1 }; // VP8X
+        if (chunk === 0x56503820) return { width: u16(26) & 0x3fff, height: u16(28) & 0x3fff }; // VP8
+        if (chunk === 0x5650384c) { // VP8L
+          const bits = view.getUint32(21, true);
+          return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+        }
+      }
+
+      if (view.getUint32(4) === 0x66747970) { // AVIF: the largest "ispe" box is the whole image
+        let size = null;
+        for (let pos = 8; pos + 16 <= view.byteLength; pos++) {
+          if (view.getUint32(pos) !== 0x69737065) continue;
+          const width = view.getUint32(pos + 8);
+          const height = view.getUint32(pos + 12);
+          if (!size || width * height > size.width * size.height) size = { width, height };
+        }
+        return size;
+      }
+      return null;
     }
 
     // Reads only the central directory from the end of the archive.
