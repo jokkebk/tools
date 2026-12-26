@@ -467,7 +467,7 @@
       </div>
       <div id="dropStatus" class="drop-status"></div>
       <div class="drop-foot">
-        Left-click zooms in. Right-click goes back. Wheel or arrows change images. [ and ] change archives.
+        Left-click zooms in. Right-click goes back. Wheel or arrows change images. , and . change archives.
       </div>
       <input id="fileInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple hidden>
       <input id="folderInput" type="file" webkitdirectory multiple hidden>
@@ -484,9 +484,9 @@
       <button id="barOpenZipBtn" type="button">Open ZIP</button>
       <button id="barOpenFolderBtn" type="button">Open Folder</button>
       <div id="archiveControls" class="archive-controls hidden">
-        <button id="prevArchiveBtn" class="icon-button" type="button" title="Previous archive">[</button>
+        <button id="prevArchiveBtn" class="icon-button" type="button" title="Previous archive (,)">,</button>
         <select id="archiveSelect" class="archive-select" aria-label="Archive"></select>
-        <button id="nextArchiveBtn" class="icon-button" type="button" title="Next archive">]</button>
+        <button id="nextArchiveBtn" class="icon-button" type="button" title="Next archive (.)">.</button>
       </div>
       <button id="resetBtn" type="button" title="Escape">Reset</button>
     </div>
@@ -603,13 +603,13 @@
         return;
       }
 
-      if (!typing && e.key === "[") {
+      if (!typing && e.key === ",") {
         e.preventDefault();
         navigateArchive(-1);
         return;
       }
 
-      if (!typing && e.key === "]") {
+      if (!typing && e.key === ".") {
         e.preventDefault();
         navigateArchive(1);
         return;
